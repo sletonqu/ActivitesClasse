@@ -10,7 +10,8 @@ function getCallbackAndParameters(args) {
 class SqliteDatabase {
   constructor(filePath, callback) {
     try {
-      this.database = new BetterSqlite3(filePath);
+      this.database = new BetterSqlite3(filePath, { timeout: 5000 });
+      this.database.pragma('journal_mode = WAL');
       this.openError = null;
     } catch (error) {
       this.database = null;

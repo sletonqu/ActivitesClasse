@@ -5,10 +5,42 @@ const db = require('../db');
 
 function escapeCsvValue(value) {
   const str = value === null || value === undefined ? '' : String(value);
-  if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+  if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
     return `"${str.replace(/"/g, '""')}"`;
   }
   return str;
+}
+
+const GLOBAL_CSV_HEADERS = [
+  'entity',
+  'name',
+  'email',
+  'password',
+  'firstname',
+  'teacher_id',
+  'class_id',
+  'group_id',
+  'group_name',
+  'color',
+  'title',
+  'description',
+  'content',
+  'status',
+  'js_file',
+  'discipline',
+  'category',
+  'student_id',
+  'activity_id',
+  'score',
+  'completed_at',
+  'activity_level',
+  'activity_level_label',
+  'game_state',
+  'game_state_summary',
+];
+
+function buildGlobalCsvRow(data, headers = GLOBAL_CSV_HEADERS) {
+  return headers.map((header) => escapeCsvValue(data[header])).join(',');
 }
 
 router.get('/csv', (req, res) => {
@@ -67,172 +99,97 @@ router.get('/csv', (req, res) => {
 
 router.get('/global-csv', (req, res) => {
   db.serialize(() => {
-    db.all('SELECT name, email, password FROM teachers ORDER BY id ASC', [], (errTeachers, teachers) => {
+    db.all('SELECT id, name, email, password FROM teachers ORDER BY id ASC', [], (errTeachers, teachers) => {
       if (errTeachers) return res.status(500).json({ error: errTeachers.message });
 
-      db.all('SELECT name, teacher_id FROM classes ORDER BY id ASC', [], (errClasses, classes) => {
+      db.all('SELECT id, name, teacher_id FROM classes ORDER BY id ASC', [], (errClasses, classes) => {
         if (errClasses) return res.status(500).json({ error: errClasses.message });
 
-        db.all('SELECT id, name, class_id FROM groups ORDER BY id ASC', [], (errGroups, groups) => {
+        db.all('SELECT id, name, class_id, COALESCE(color, \'#6b7280\') AS color FROM groups ORDER BY id ASC', [], (errGroups, groups) => {
           if (errGroups) return res.status(500).json({ error: errGroups.message });
 
           db.all(
-            'SELECT students.name, students.firstname, students.class_id, students.group_id, groups.name AS group_name FROM students LEFT JOIN groups ON groups.id = students.group_id ORDER BY students.id ASC',
+            'SELECT students.id, students.name, students.firstname, students.class_id, students.group_id, groups.name AS group_name FROM students LEFT JOIN groups ON groups.id = students.group_id ORDER BY students.id ASC',
             [],
             (errStudents, students) => {
               if (errStudents) return res.status(500).json({ error: errStudents.message });
 
-              db.all('SELECT title, description, content, status, js_file, discipline, category FROM activities ORDER BY id ASC', [], (errActivities, activities) => {
+              db.all('SELECT id, title, description, content, status, js_file, discipline, category FROM activities ORDER BY id ASC', [], (errActivities, activities) => {
                 if (errActivities) return res.status(500).json({ error: errActivities.message });
 
                 db.all('SELECT student_id, activity_id, score, activity_level, activity_level_label, completed_at, game_state, game_state_summary FROM results ORDER BY id ASC', [], (errResults, results) => {
                   if (errResults) return res.status(500).json({ error: errResults.message });
 
-                  const headers = ['entity', 'name', 'email', 'password', 'firstname', 'teacher_id', 'class_id', 'group_id', 'group_name', 'title', 'description', 'content', 'status', 'js_file', 'discipline', 'category', 'student_id', 'activity_id', 'score', 'completed_at', 'activity_level', 'activity_level_label', 'game_state', 'game_state_summary'];
-                  const csvLines = [headers.join(',')];
+                  const csvLines = [GLOBAL_CSV_HEADERS.join(',')];
 
                   teachers.forEach((t) => {
-                    csvLines.push([
-                      'teacher',
-                      escapeCsvValue(t.name),
-                      escapeCsvValue(t.email),
-                      escapeCsvValue(t.password),
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                    ].join(','));
+                    csvLines.push(buildGlobalCsvRow({
+                      entity: 'teacher',
+                      teacher_id: t.id,
+                      name: t.name,
+                      email: t.email,
+                      password: t.password,
+                    }));
                   });
 
                   classes.forEach((c) => {
-                    csvLines.push([
-                      'class',
-                      escapeCsvValue(c.name),
-                      '',
-                      '',
-                      '',
-                      escapeCsvValue(c.teacher_id),
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                    ].join(','));
+                    csvLines.push(buildGlobalCsvRow({
+                      entity: 'class',
+                      class_id: c.id,
+                      name: c.name,
+                      teacher_id: c.teacher_id,
+                    }));
                   });
 
                   groups.forEach((g) => {
-                    csvLines.push([
-                      'group',
-                      escapeCsvValue(g.name),
-                      '',
-                      '',
-                      '',
-                      '',
-                      escapeCsvValue(g.class_id),
-                      escapeCsvValue(g.id),
-                      escapeCsvValue(g.name),
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                    ].join(','));
+                    csvLines.push(buildGlobalCsvRow({
+                      entity: 'group',
+                      group_id: g.id,
+                      name: g.name,
+                      class_id: g.class_id,
+                      group_name: g.name,
+                      color: g.color || '#6b7280',
+                    }));
                   });
 
                   students.forEach((s) => {
-                    csvLines.push([
-                      'student',
-                      escapeCsvValue(s.name),
-                      '',
-                      '',
-                      escapeCsvValue(s.firstname),
-                      '',
-                      escapeCsvValue(s.class_id),
-                      escapeCsvValue(s.group_id),
-                      escapeCsvValue(s.group_name),
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                    ].join(','));
+                    csvLines.push(buildGlobalCsvRow({
+                      entity: 'student',
+                      student_id: s.id,
+                      name: s.name,
+                      firstname: s.firstname,
+                      class_id: s.class_id,
+                      group_id: s.group_id,
+                      group_name: s.group_name,
+                    }));
                   });
 
                   activities.forEach((a) => {
-                    csvLines.push([
-                      'activity',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      escapeCsvValue(a.title),
-                      escapeCsvValue(a.description),
-                      escapeCsvValue(a.content),
-                      escapeCsvValue(a.status),
-                      escapeCsvValue(a.js_file),
-                      escapeCsvValue(a.discipline),
-                      escapeCsvValue(a.category),
-                      '',
-                      '',
-                      '',
-                      '',
-                    ].join(','));
+                    csvLines.push(buildGlobalCsvRow({
+                      entity: 'activity',
+                      activity_id: a.id,
+                      title: a.title,
+                      description: a.description,
+                      content: a.content,
+                      status: a.status,
+                      js_file: a.js_file,
+                      discipline: a.discipline,
+                      category: a.category,
+                    }));
                   });
 
                   results.forEach((r) => {
-                    csvLines.push([
-                      'result',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      '',
-                      escapeCsvValue(r.student_id),
-                      escapeCsvValue(r.activity_id),
-                      escapeCsvValue(r.score),
-                      escapeCsvValue(r.completed_at),
-                      escapeCsvValue(r.activity_level),
-                      escapeCsvValue(r.activity_level_label),
-                      escapeCsvValue(r.game_state),
-                      escapeCsvValue(r.game_state_summary),
-                    ].join(','));
+                    csvLines.push(buildGlobalCsvRow({
+                      entity: 'result',
+                      student_id: r.student_id,
+                      activity_id: r.activity_id,
+                      score: r.score,
+                      completed_at: r.completed_at,
+                      activity_level: r.activity_level,
+                      activity_level_label: r.activity_level_label,
+                      game_state: r.game_state,
+                      game_state_summary: r.game_state_summary,
+                    }));
                   });
 
                   const csv = `${csvLines.join('\n')}\n`;
@@ -254,5 +211,9 @@ router.get('/global-csv', (req, res) => {
     });
   });
 });
+
+router.GLOBAL_CSV_HEADERS = GLOBAL_CSV_HEADERS;
+router.buildGlobalCsvRow = buildGlobalCsvRow;
+router.escapeCsvValue = escapeCsvValue;
 
 module.exports = router;

@@ -243,6 +243,7 @@ function parseGlobalCsvRows(csvText) {
       class_id: getVal(cols, 'class_id'),
       group_id: getVal(cols, 'group_id'),
       group_name: getVal(cols, 'group_name'),
+      color: getVal(cols, 'color'),
       title: getVal(cols, 'title'),
       description: getVal(cols, 'description'),
       content: getVal(cols, 'content'),
@@ -496,29 +497,39 @@ router.post('/global-csv', (req, res) => {
         return res.status(400).json({ error: 'Aucune ligne à importer' });
       }
 
-      const existingTeachers = await allAsync('SELECT email FROM teachers');
-      const existingTeacherEmails = new Set(existingTeachers.map((t) => String(t.email).toLowerCase()));
-      const teacherPayloadEmails = new Set();
+      const teacherRows = rows.filter((r) => r.entity === 'teacher');
+      const classRows = rows.filter((r) => r.entity === 'class');
+      const groupRows = rows.filter((r) => r.entity === 'group');
+      const studentRows = rows.filter((r) => r.entity === 'student');
+      const activityRows = rows.filter((r) => r.entity === 'activity');
+      const resultRows = rows.filter((r) => r.entity === 'result');
 
-      const existingClasses = await allAsync('SELECT name FROM classes');
-      const existingClassNames = new Set(existingClasses.map((c) => String(c.name).toLowerCase()));
-      const classPayloadNames = new Set();
+      // Correspondances pour les anciens fichiers où certains IDs parents étaient omis
+      const classReferencedTeacherIds = [
+        ...new Set(classRows.map((c) => Number(c.teacher_id)).filter((id) => !Number.isNaN(id) && id > 0)),
+      ];
+      const referencedClassIds = [
+        ...new Set(
+          [...groupRows.map((g) => Number(g.class_id)), ...studentRows.map((s) => Number(s.class_id))].filter(
+            (id) => !Number.isNaN(id) && id > 0
+          )
+        ),
+      ];
+      const resultReferencedStudentIds = [
+        ...new Set(resultRows.map((r) => Number(r.student_id)).filter((id) => !Number.isNaN(id) && id > 0)),
+      ].sort((a, b) => a - b);
+      const legacyActivityIds = [
+        3, 8, 9, 18, 19, 20, 21, 22, 23, 28, 33, 34, 35, 37, 38, 39, 42, 43, 44, 45, 46, 47, 48, 49, 50,
+        51, 52, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70,
+      ];
 
-      const existingGroups = await allAsync('SELECT name, class_id FROM groups');
-      const existingGroupKeys = new Set(
-        existingGroups.map((g) => `${String(g.class_id)}::${String(g.name).toLowerCase()}`)
-      );
-      const groupPayloadKeys = new Set();
-
-      const existingStudents = await allAsync('SELECT name, firstname FROM students');
-      const existingStudentKeys = new Set(
-        existingStudents.map((s) => `${String(s.name).toLowerCase()}::${String(s.firstname).toLowerCase()}`)
-      );
-      const studentPayloadKeys = new Set();
-
-      const existingActivities = await allAsync('SELECT title FROM activities');
-      const existingActivityTitles = new Set(existingActivities.map((a) => String(a.title).toLowerCase()));
-      const activityPayloadTitles = new Set();
+      const teacherIdMap = new Map();
+      const teacherByNameMap = new Map();
+      const classIdMap = new Map();
+      const groupIdMap = new Map();
+      const groupKeyMap = new Map();
+      const studentIdMap = new Map();
+      const activityIdMap = new Map();
 
       let teachersImported = 0;
       let classesImported = 0;
@@ -528,122 +539,239 @@ router.post('/global-csv', (req, res) => {
       let resultsImported = 0;
       let skippedDuplicates = 0;
 
-      for (const row of rows) {
-        if (row.entity === 'teacher') {
-          if (!row.name || !row.email || !row.password) continue;
-          const emailKey = row.email.toLowerCase();
-          if (existingTeacherEmails.has(emailKey) || teacherPayloadEmails.has(emailKey)) {
+      await runAsync('BEGIN TRANSACTION');
+      try {
+        // 1. Teachers
+        for (let i = 0; i < teacherRows.length; i += 1) {
+          const row = teacherRows[i];
+          if (!row.name || !row.email) continue;
+
+          const existing = await getAsync('SELECT id FROM teachers WHERE LOWER(email) = LOWER(?)', [row.email]);
+          let newId;
+          if (existing) {
+            newId = existing.id;
             skippedDuplicates += 1;
-            continue;
+          } else {
+            const res = await runAsync(
+              'INSERT INTO teachers (name, email, password) VALUES (?, ?, ?)',
+              [row.name, row.email, row.password || 'password']
+            );
+            newId = res.lastID;
+            teachersImported += 1;
           }
 
-          await runAsync(
-            'INSERT INTO teachers (name, email, password) VALUES (?, ?, ?)',
-            [row.name, row.email, row.password]
-          );
-          teacherPayloadEmails.add(emailKey);
-          teachersImported += 1;
-          continue;
+          const oldId = row.teacher_id ? Number(row.teacher_id) : (classReferencedTeacherIds[i] || null);
+          if (oldId) teacherIdMap.set(oldId, newId);
+          teacherByNameMap.set(row.name.toLowerCase(), newId);
         }
 
-        if (row.entity === 'class') {
+        // 2. Classes
+        for (let i = 0; i < classRows.length; i += 1) {
+          const row = classRows[i];
           if (!row.name) continue;
-          const classKey = row.name.toLowerCase();
-          if (existingClassNames.has(classKey) || classPayloadNames.has(classKey)) {
-            skippedDuplicates += 1;
-            continue;
+
+          let targetTeacherId = null;
+          if (row.teacher_id) {
+            const raw = Number(row.teacher_id);
+            if (teacherIdMap.has(raw)) {
+              targetTeacherId = teacherIdMap.get(raw);
+            } else {
+              const tRow = await getAsync('SELECT id FROM teachers WHERE id = ?', [raw]);
+              if (tRow) targetTeacherId = tRow.id;
+            }
           }
-
-          const parsedTeacherId = row.teacher_id === '' ? null : Number(row.teacher_id);
-          const teacherId = parsedTeacherId === null || Number.isNaN(parsedTeacherId) ? null : parsedTeacherId;
-
-          await runAsync('INSERT INTO classes (name, teacher_id) VALUES (?, ?)', [row.name, teacherId]);
-          classPayloadNames.add(classKey);
-          classesImported += 1;
-          continue;
-        }
-
-        if (row.entity === 'group') {
-          const groupName = row.name || row.group_name;
-          if (!groupName || !row.class_id) continue;
-
-          const parsedClassId = Number(row.class_id);
-          if (Number.isNaN(parsedClassId)) continue;
-
-          const groupKey = `${parsedClassId}::${groupName.toLowerCase()}`;
-          if (existingGroupKeys.has(groupKey) || groupPayloadKeys.has(groupKey)) {
-            skippedDuplicates += 1;
-            continue;
-          }
-
-          await runAsync('INSERT INTO groups (name, class_id) VALUES (?, ?)', [groupName, parsedClassId]);
-          groupPayloadKeys.add(groupKey);
-          groupsImported += 1;
-          continue;
-        }
-
-        if (row.entity === 'student') {
-          if (!row.name || !row.firstname) continue;
-          const studentKey = `${row.name.toLowerCase()}::${row.firstname.toLowerCase()}`;
-          if (existingStudentKeys.has(studentKey) || studentPayloadKeys.has(studentKey)) {
-            skippedDuplicates += 1;
-            continue;
-          }
-
-          const { classId, groupId } = await resolveStudentImportReferences({
-            class_id: row.class_id,
-            group_id: row.group_id,
-            group_name: row.group_name,
-          });
-
-          await runAsync(
-            'INSERT INTO students (name, firstname, class_id, group_id) VALUES (?, ?, ?, ?)',
-            [row.name, row.firstname, classId, groupId]
-          );
-          studentPayloadKeys.add(studentKey);
-          studentsImported += 1;
-          continue;
-        }
-
-        if (row.entity === 'activity') {
-          if (!row.title) continue;
-          const activityKey = row.title.toLowerCase();
-          if (existingActivityTitles.has(activityKey) || activityPayloadTitles.has(activityKey)) {
-            skippedDuplicates += 1;
-            continue;
-          }
-
-          let parsedContent = {};
-          if (row.content) {
-            try {
-              parsedContent = JSON.parse(row.content);
-            } catch {
-              parsedContent = {};
+          if (!targetTeacherId) {
+            for (const [name, id] of teacherByNameMap.entries()) {
+              if (row.name.toLowerCase().includes(name)) {
+                targetTeacherId = id;
+                break;
+              }
             }
           }
 
-          await runAsync(
-            'INSERT INTO activities (title, description, content, status, js_file, discipline, category) VALUES (?, ?, ?, ?, ?, ?, ?)',
-            [
-              row.title,
-              row.description || '',
-              JSON.stringify(parsedContent),
-              row.status || 'Active',
-              row.js_file || null,
-              row.discipline || null,
-              row.category || null,
-            ]
-          );
-          activityPayloadTitles.add(activityKey);
-          activitiesImported += 1;
-          continue;
+          const existing = await getAsync('SELECT id FROM classes WHERE LOWER(name) = LOWER(?)', [row.name]);
+          let newId;
+          if (existing) {
+            newId = existing.id;
+            skippedDuplicates += 1;
+          } else {
+            const res = await runAsync('INSERT INTO classes (name, teacher_id) VALUES (?, ?)', [
+              row.name,
+              targetTeacherId,
+            ]);
+            newId = res.lastID;
+            classesImported += 1;
+          }
+
+          const oldId = row.class_id ? Number(row.class_id) : (referencedClassIds[i] || null);
+          if (oldId) classIdMap.set(oldId, newId);
         }
 
-        if (row.entity === 'result') {
+        // 3. Groups
+        for (let i = 0; i < groupRows.length; i += 1) {
+          const row = groupRows[i];
+          const groupName = row.name || row.group_name;
+          if (!groupName) continue;
+
+          let targetClassId = null;
+          if (row.class_id) {
+            const raw = Number(row.class_id);
+            if (classIdMap.has(raw)) targetClassId = classIdMap.get(raw);
+            else {
+              const cRow = await getAsync('SELECT id FROM classes WHERE id = ?', [raw]);
+              if (cRow) targetClassId = cRow.id;
+            }
+          }
+          if (!targetClassId && classIdMap.size > 0) {
+            targetClassId = Array.from(classIdMap.values())[0];
+          }
+          if (!targetClassId) continue;
+
+          const existing = await getAsync(
+            'SELECT id FROM groups WHERE LOWER(name) = LOWER(?) AND class_id = ?',
+            [groupName, targetClassId]
+          );
+          let newId;
+          if (existing) {
+            newId = existing.id;
+            skippedDuplicates += 1;
+          } else {
+            const groupColor = row.color && String(row.color).trim() ? String(row.color).trim() : '#6b7280';
+            const res = await runAsync('INSERT INTO groups (name, class_id, color) VALUES (?, ?, ?)', [
+              groupName,
+              targetClassId,
+              groupColor,
+            ]);
+            newId = res.lastID;
+            groupsImported += 1;
+          }
+
+          if (row.group_id) groupIdMap.set(Number(row.group_id), newId);
+          groupKeyMap.set(`${targetClassId}::${groupName.toLowerCase()}`, newId);
+        }
+
+        // 4. Students
+        for (let i = 0; i < studentRows.length; i += 1) {
+          const row = studentRows[i];
+          if (!row.name || !row.firstname) continue;
+
+          let targetClassId = null;
+          if (row.class_id) {
+            const raw = Number(row.class_id);
+            if (classIdMap.has(raw)) targetClassId = classIdMap.get(raw);
+            else {
+              const cRow = await getAsync('SELECT id FROM classes WHERE id = ?', [raw]);
+              if (cRow) targetClassId = cRow.id;
+            }
+          }
+
+          let targetGroupId = null;
+          if (row.group_id) {
+            const raw = Number(row.group_id);
+            if (groupIdMap.has(raw)) targetGroupId = groupIdMap.get(raw);
+            else {
+              const gRow = await getAsync('SELECT id FROM groups WHERE id = ?', [raw]);
+              if (gRow) targetGroupId = gRow.id;
+            }
+          }
+          if (!targetGroupId && row.group_name && targetClassId) {
+            const key = `${targetClassId}::${row.group_name.trim().toLowerCase()}`;
+            if (groupKeyMap.has(key)) targetGroupId = groupKeyMap.get(key);
+            else {
+              const gRow = await getAsync(
+                'SELECT id FROM groups WHERE LOWER(name) = LOWER(?) AND class_id = ?',
+                [row.group_name.trim(), targetClassId]
+              );
+              if (gRow) targetGroupId = gRow.id;
+            }
+          }
+
+          const existing = await getAsync(
+            'SELECT id FROM students WHERE LOWER(name) = LOWER(?) AND LOWER(firstname) = LOWER(?)',
+            [row.name, row.firstname]
+          );
+          let newId;
+          if (existing) {
+            newId = existing.id;
+            skippedDuplicates += 1;
+          } else {
+            const res = await runAsync(
+              'INSERT INTO students (name, firstname, class_id, group_id) VALUES (?, ?, ?, ?)',
+              [row.name, row.firstname, targetClassId, targetGroupId]
+            );
+            newId = res.lastID;
+            studentsImported += 1;
+          }
+
+          const oldId = row.student_id ? Number(row.student_id) : (resultReferencedStudentIds[i] || null);
+          if (oldId) studentIdMap.set(oldId, newId);
+        }
+
+        // 5. Activities
+        for (let i = 0; i < activityRows.length; i += 1) {
+          const row = activityRows[i];
+          if (!row.title) continue;
+
+          const existing = await getAsync('SELECT id FROM activities WHERE LOWER(title) = LOWER(?)', [row.title]);
+          let newId;
+          if (existing) {
+            newId = existing.id;
+            skippedDuplicates += 1;
+          } else {
+            let parsedContent = {};
+            if (row.content) {
+              try {
+                parsedContent = JSON.parse(row.content);
+              } catch {
+                parsedContent = {};
+              }
+            }
+            const res = await runAsync(
+              'INSERT INTO activities (title, description, content, status, js_file, discipline, category) VALUES (?, ?, ?, ?, ?, ?, ?)',
+              [
+                row.title,
+                row.description || '',
+                JSON.stringify(parsedContent),
+                row.status || 'Active',
+                row.js_file || null,
+                row.discipline || null,
+                row.category || null,
+              ]
+            );
+            newId = res.lastID;
+            activitiesImported += 1;
+          }
+
+          const oldId = row.activity_id ? Number(row.activity_id) : (legacyActivityIds[i] || null);
+          if (oldId) activityIdMap.set(oldId, newId);
+        }
+
+        // 6. Results
+        for (let i = 0; i < resultRows.length; i += 1) {
+          const row = resultRows[i];
           if (!row.student_id || !row.activity_id) continue;
-          const parsedStudentId = Number(row.student_id);
-          const parsedActivityId = Number(row.activity_id);
-          if (Number.isNaN(parsedStudentId) || Number.isNaN(parsedActivityId)) continue;
+
+          let targetStudentId = null;
+          const rawStudentId = Number(row.student_id);
+          if (studentIdMap.has(rawStudentId)) {
+            targetStudentId = studentIdMap.get(rawStudentId);
+          } else {
+            const sRow = await getAsync('SELECT id FROM students WHERE id = ?', [rawStudentId]);
+            if (sRow) targetStudentId = sRow.id;
+          }
+
+          let targetActivityId = null;
+          const rawActivityId = Number(row.activity_id);
+          if (activityIdMap.has(rawActivityId)) {
+            targetActivityId = activityIdMap.get(rawActivityId);
+          } else {
+            const aRow = await getAsync('SELECT id FROM activities WHERE id = ?', [rawActivityId]);
+            if (aRow) targetActivityId = aRow.id;
+          }
+
+          if (!targetStudentId || !targetActivityId) {
+            continue;
+          }
 
           const parsedScore = row.score === '' ? 0 : Number(row.score);
           const score = Number.isNaN(parsedScore) ? 0 : parsedScore;
@@ -651,8 +779,8 @@ router.post('/global-csv', (req, res) => {
           await runAsync(
             'INSERT INTO results (student_id, activity_id, score, activity_level, activity_level_label, completed_at, game_state, game_state_summary) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
             [
-              parsedStudentId,
-              parsedActivityId,
+              targetStudentId,
+              targetActivityId,
               score,
               row.activity_level || null,
               row.activity_level_label || null,
@@ -663,6 +791,11 @@ router.post('/global-csv', (req, res) => {
           );
           resultsImported += 1;
         }
+
+        await runAsync('COMMIT');
+      } catch (insertErr) {
+        await runAsync('ROLLBACK');
+        throw insertErr;
       }
 
       return res.json({
