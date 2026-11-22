@@ -2127,7 +2127,7 @@ async function processVerbEnrichment({ providerId = "gemini", batchSize = 20, li
     const words = Array.isArray(parsedPayload?.words) ? parsedPayload.words : [];
     const missingVerbTenses = words.filter((w) => {
       const nature = normalizeNature(w?.nature);
-      return (nature === "verbe" || /\\bverbe\\b/.test(nature)) && !w.temps;
+      return (nature === "verbe" || /\bverbe\b/.test(nature)) && !nature.includes("adverbe") && !w.temps;
     });
 
     if (missingVerbTenses.length > 0) {

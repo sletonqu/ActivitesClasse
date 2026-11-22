@@ -468,3 +468,17 @@ test('getSentenceVerbsCount compte correctement les verbes avec ou sans infiniti
   assert.equal(getSentenceVerbsCount(sentence, true), 2);
   assert.equal(getSentenceVerbsCount(sentence, false), 3);
 });
+
+test('détecte correctement les verbes simples et composés sans confondre avec adverbe', () => {
+  const sentence = {
+    words: [
+      { word: "court", nature: "verbe d'action", infinitif: "courir" },
+      { word: "semble", nature: "verbe d'état", infinitif: "sembler" },
+      { word: "est", nature: "verbe auxiliaire", infinitif: "être" },
+      { word: "lentement", nature: "adverbe", infinitif: "" },
+      { word: "mange", nature: "verbe", infinitif: "manger" },
+    ],
+  };
+
+  assert.equal(getSentenceVerbsCount(sentence, true), 4);
+});
