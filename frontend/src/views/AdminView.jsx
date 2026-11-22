@@ -428,8 +428,6 @@ const AdminView = () => {
   };
 
   const deleteTeacherWithCleanup = async (teacherId) => {
-    await unlinkTeacherFromClasses(teacherId);
-
     const resp = await fetch(`${API_URL}/teachers/${teacherId}`, {
       method: "DELETE",
     });
@@ -663,34 +661,7 @@ const AdminView = () => {
     }
   };
 
-  const deleteClassWithCleanup = async (cls, existingStudents, existingResults) => {
-    const studentsData = Array.isArray(existingStudents) ? existingStudents : await fetchStudents();
-    const classStudents = studentsData.filter(
-      (student) => String(student.class_id) === String(cls.id)
-    );
-
-    await deleteResultsForStudentIds(
-      classStudents.map((student) => student.id),
-      existingResults
-    );
-
-    const classGroups = await fetchGroupsByClass(cls.id);
-    for (const group of classGroups) {
-      const groupResp = await fetch(`${API_URL}/groups/${group.id}`, { method: "DELETE" });
-      const groupData = await groupResp.json();
-      if (!groupResp.ok) {
-        throw new Error(groupData.error || "Erreur lors de la suppression des groupes associés");
-      }
-    }
-
-    for (const student of classStudents) {
-      const studentResp = await fetch(`${API_URL}/students/${student.id}`, { method: "DELETE" });
-      const studentData = await studentResp.json();
-      if (!studentResp.ok) {
-        throw new Error(studentData.error || "Erreur lors de la suppression des élèves associés");
-      }
-    }
-
+  const deleteClassWithCleanup = async (cls) => {
     const classResp = await fetch(`${API_URL}/classes/${cls.id}`, { method: "DELETE" });
     const classData = await classResp.json();
     if (!classResp.ok) {

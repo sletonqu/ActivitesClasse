@@ -2,6 +2,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
+const { deleteScreenshotsForRows } = require('../utils/screenshotStorage');
 
 function normalizeNullableNumber(value) {
   if (value === undefined || value === null || value === '') {
@@ -153,12 +154,17 @@ router.put('/:id', (req, res) => {
 
 // DELETE student
 router.delete('/:id', (req, res) => {
-  db.serialize(() => {
-    db.run('DELETE FROM vocabulary_progress WHERE student_id = ?', [req.params.id], () => {});
-    db.run('DELETE FROM results WHERE student_id = ?', [req.params.id], () => {});
-    db.run('DELETE FROM students WHERE id = ?', [req.params.id], function onDelete(err) {
-      if (err) return res.status(500).json({ error: err.message });
-      return res.json({ deleted: this.changes });
+  db.all('SELECT screenshot_path FROM results WHERE student_id = ? AND screenshot_path IS NOT NULL', [req.params.id], (getErr, rows) => {
+    if (!getErr && Array.isArray(rows)) {
+      deleteScreenshotsForRows(rows);
+    }
+    db.serialize(() => {
+      db.run('DELETE FROM vocabulary_progress WHERE student_id = ?', [req.params.id], () => {});
+      db.run('DELETE FROM results WHERE student_id = ?', [req.params.id], () => {});
+      db.run('DELETE FROM students WHERE id = ?', [req.params.id], function onDelete(err) {
+        if (err) return res.status(500).json({ error: err.message });
+        return res.json({ deleted: this.changes });
+      });
     });
   });
 });

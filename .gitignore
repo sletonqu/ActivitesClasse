@@ -11,5 +11,11 @@ frontend/dist/*
 # Bases de données locales SQLite
 *.sqlite
 *.sqlite3
+*.sqlite-shm
+*.sqlite-wal
 *.db
 backups/
+
+# Captures d'écran locales
+screenshots/
+backend/screenshots/

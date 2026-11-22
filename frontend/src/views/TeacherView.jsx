@@ -293,8 +293,6 @@ const TeacherView = () => {
     setStudentMessage("");
 
     try {
-      await deleteResultsForStudentId(student.id);
-
       const res = await fetch(`${API_URL}/students/${student.id}`, { method: "DELETE" });
       const data = await res.json();
       if (!res.ok) {
@@ -405,11 +403,7 @@ const TeacherView = () => {
     setStudentMessage("");
 
     try {
-      const resultsData = await fetchResults();
-
       for (const student of students) {
-        await deleteResultsForStudentId(student.id, resultsData);
-
         const studentRes = await fetch(`${API_URL}/students/${student.id}`, { method: "DELETE" });
         const studentData = await studentRes.json();
         if (!studentRes.ok) {

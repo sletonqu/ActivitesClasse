@@ -2,6 +2,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
+const { deleteScreenshotsForRows } = require('../utils/screenshotStorage');
 
 // Limite de 20 classes
 router.post('/', (req, res) => {
@@ -45,17 +46,35 @@ router.put('/:id', (req, res) => {
 
 // DELETE class
 router.delete('/:id', (req, res) => {
-  db.serialize(() => {
-    db.run(
-      'DELETE FROM vocabulary_progress WHERE student_id IN (SELECT id FROM students WHERE class_id = ?)',
-      [req.params.id],
-      () => {}
-    );
-    db.run('DELETE FROM classes WHERE id = ?', [req.params.id], function(err) {
-      if (err) return res.status(500).json({ error: err.message });
-      res.json({ deleted: this.changes });
-    });
-  });
+  const classId = req.params.id;
+  db.all(
+    'SELECT screenshot_path FROM results WHERE student_id IN (SELECT id FROM students WHERE class_id = ?) AND screenshot_path IS NOT NULL',
+    [classId],
+    (getErr, rows) => {
+      if (!getErr && Array.isArray(rows)) {
+        deleteScreenshotsForRows(rows);
+      }
+
+      db.serialize(() => {
+        db.run(
+          'DELETE FROM results WHERE student_id IN (SELECT id FROM students WHERE class_id = ?)',
+          [classId],
+          () => {}
+        );
+        db.run(
+          'DELETE FROM vocabulary_progress WHERE student_id IN (SELECT id FROM students WHERE class_id = ?)',
+          [classId],
+          () => {}
+        );
+        db.run('DELETE FROM students WHERE class_id = ?', [classId], () => {});
+        db.run('DELETE FROM groups WHERE class_id = ?', [classId], () => {});
+        db.run('DELETE FROM classes WHERE id = ?', [classId], function onDelete(err) {
+          if (err) return res.status(500).json({ error: err.message });
+          res.json({ deleted: this.changes });
+        });
+      });
+    }
+  );
 });
 
 module.exports = router;

@@ -50,9 +50,14 @@ router.put('/:id', (req, res) => {
 
 // DELETE teacher
 router.delete('/:id', (req, res) => {
-  db.run('DELETE FROM teachers WHERE id = ?', [req.params.id], function(err) {
-    if (err) return res.status(500).json({ error: err.message });
-    res.json({ deleted: this.changes });
+  db.serialize(() => {
+    db.run('UPDATE classes SET teacher_id = NULL WHERE teacher_id = ?', [req.params.id], (unlinkErr) => {
+      if (unlinkErr) console.error("Erreur dissociation classes de l'enseignant:", unlinkErr.message);
+    });
+    db.run('DELETE FROM teachers WHERE id = ?', [req.params.id], function onDelete(err) {
+      if (err) return res.status(500).json({ error: err.message });
+      res.json({ deleted: this.changes });
+    });
   });
 });
 
