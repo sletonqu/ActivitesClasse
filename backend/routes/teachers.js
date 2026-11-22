@@ -6,13 +6,6 @@ const db = require('../db');
 // Limite de classes par enseignant (gérée côté classe)
 
 // CRUD Teachers
-router.get('/', (req, res) => {
-  db.all('SELECT * FROM teachers', [], (err, rows) => {
-    if (err) return res.status(500).json({ error: err.message });
-    res.json(rows);
-  });
-});
-
 router.post('/', (req, res) => {
   const { name, email, password } = req.body;
   db.run('INSERT INTO teachers (name, email, password) VALUES (?, ?, ?)', [name, email, password], function(err) {

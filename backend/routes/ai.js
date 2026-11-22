@@ -1194,112 +1194,6 @@ router.get('/generated-sentences/export', async (req, res) => {
   }
 });
 
-router.get('/generated-sentences/:id', async (req, res, next) => {
-  try {
-    if (!/^\d+$/.test(req.params.id)) {
-      return next();
-    }
-    const sentenceId = Number(req.params.id);
-    if (Number.isNaN(sentenceId)) {
-      return res.status(400).json({ error: 'Identifiant de phrase invalide' });
-    }
-
-    const row = await getGeneratedSentenceRowById(sentenceId);
-    if (!row) {
-      return res.status(404).json({ error: 'Phrase non trouvée' });
-    }
-
-    return res.json({
-      sentence: buildGeneratedSentenceFromRow(row),
-    });
-  } catch (err) {
-    return res.status(500).json({
-      error: err.message || 'Erreur lors du chargement de la phrase',
-    });
-  }
-});
-
-router.put('/generated-sentences/:id', async (req, res, next) => {
-  try {
-    if (!/^\d+$/.test(req.params.id)) {
-      return next();
-    }
-    const sentenceId = Number(req.params.id);
-    if (Number.isNaN(sentenceId)) {
-      return res.status(400).json({ error: 'Identifiant de phrase invalide' });
-    }
-
-    const row = await getGeneratedSentenceRowById(sentenceId);
-    if (!row) {
-      return res.status(404).json({ error: 'Phrase non trouvée' });
-    }
-
-    const parsedPayload = parseJsonSafely(row.payload);
-    const payload = parsedPayload && typeof parsedPayload === 'object'
-      ? parsedPayload
-      : {
-        sentence: row.sentence,
-        words: [],
-        level: row.level || 'CE1',
-        theme: row.theme || 'libre',
-        provider: row.provider || '',
-        model: row.model || '',
-      };
-
-    const nextSentence = normalizeText(req.body?.sentence || payload.sentence || row.sentence);
-    if (!nextSentence) {
-      return res.status(400).json({
-        error: 'La phrase est obligatoire pour enregistrer les corrections',
-      });
-    }
-
-    const requestedWords = Array.isArray(req.body?.words)
-      ? req.body.words
-      : Array.isArray(payload.words)
-        ? payload.words
-        : [];
-
-    const normalizedEntry = normalizeGeneratedPayload(
-      {
-        sentence: nextSentence,
-        words: requestedWords,
-      },
-      {
-        level: normalizeText(row.level || payload.level, 'CE1').toUpperCase(),
-        theme: normalizeText(row.theme || payload.theme, 'libre'),
-        provider: normalizeText(row.provider || payload.provider),
-        model: normalizeText(row.model || payload.model),
-      }
-    );
-
-    const serializedPayload = JSON.stringify({
-      sentence: normalizedEntry.sentence,
-      words: normalizedEntry.words,
-      level: normalizedEntry.level,
-      theme: normalizedEntry.theme,
-      provider: normalizedEntry.provider,
-      model: normalizedEntry.model,
-    });
-
-    await runAsync(
-      `UPDATE generated_sentences
-       SET sentence = ?, payload = ?
-       WHERE id = ?`,
-      [normalizedEntry.sentence, serializedPayload, sentenceId]
-    );
-
-    const updatedRow = await getGeneratedSentenceRowById(sentenceId);
-
-    return res.json({
-      sentence: buildGeneratedSentenceFromRow(updatedRow),
-    });
-  } catch (err) {
-    return res.status(400).json({
-      error: err.message || 'Erreur lors de la mise à jour de la phrase',
-    });
-  }
-});
-
 router.get('/generated-sentences/practice', async (req, res) => {
   try {
     const parsedCount = Number(req.query?.count);
@@ -1386,6 +1280,152 @@ router.get('/generated-sentences/practice', async (req, res) => {
   } catch (err) {
     return res.status(500).json({
       error: err.message || 'Erreur lors de la récupération des phrases pour l\'activité',
+    });
+  }
+});
+
+router.get('/generated-sentences/next', async (req, res) => {
+  try {
+    const level = normalizeText(req.query?.level).toUpperCase();
+    const theme = normalizeText(req.query?.theme);
+
+    if (level && !ALLOWED_LEVELS.has(level)) {
+      return res.status(400).json({ error: 'Le niveau doit être CE1 ou CE2' });
+    }
+
+    const row = await getLeastUsedSentence(level, theme);
+    if (!row) {
+      return res.status(404).json({ error: 'Aucune phrase générée n\'est disponible dans la base.' });
+    }
+
+    await runAsync(
+      'UPDATE generated_sentences SET compteur = COALESCE(compteur, 0) + 1 WHERE id = ?',
+      [row.id]
+    );
+
+    const payload = parseJsonSafely(row.payload);
+    const sentence = payload && typeof payload === 'object'
+      ? payload
+      : {
+        sentence: row.sentence,
+        level: row.level || level || 'CE1',
+        theme: row.theme || theme || 'libre',
+        provider: row.provider || '',
+        model: row.model || '',
+        words: [],
+      };
+
+    return res.json({
+      sentence: {
+        ...sentence,
+        id: row.id,
+        compteur: Number(row.compteur || 0) + 1,
+        createdAt: row.created_at || null,
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({
+      error: err.message || 'Erreur lors de la récupération de la phrase en base',
+    });
+  }
+});
+
+router.get('/generated-sentences/:id', async (req, res) => {
+  try {
+    const sentenceId = Number(req.params.id);
+    if (!/^\d+$/.test(req.params.id) || Number.isNaN(sentenceId)) {
+      return res.status(400).json({ error: 'Identifiant de phrase invalide' });
+    }
+
+    const row = await getGeneratedSentenceRowById(sentenceId);
+    if (!row) {
+      return res.status(404).json({ error: 'Phrase non trouvée' });
+    }
+
+    return res.json({
+      sentence: buildGeneratedSentenceFromRow(row),
+    });
+  } catch (err) {
+    return res.status(500).json({
+      error: err.message || 'Erreur lors du chargement de la phrase',
+    });
+  }
+});
+
+router.put('/generated-sentences/:id', async (req, res) => {
+  try {
+    const sentenceId = Number(req.params.id);
+    if (!/^\d+$/.test(req.params.id) || Number.isNaN(sentenceId)) {
+      return res.status(400).json({ error: 'Identifiant de phrase invalide' });
+    }
+
+    const row = await getGeneratedSentenceRowById(sentenceId);
+    if (!row) {
+      return res.status(404).json({ error: 'Phrase non trouvée' });
+    }
+
+    const parsedPayload = parseJsonSafely(row.payload);
+    const payload = parsedPayload && typeof parsedPayload === 'object'
+      ? parsedPayload
+      : {
+        sentence: row.sentence,
+        words: [],
+        level: row.level || 'CE1',
+        theme: row.theme || 'libre',
+        provider: row.provider || '',
+        model: row.model || '',
+      };
+
+    const nextSentence = normalizeText(req.body?.sentence || payload.sentence || row.sentence);
+    if (!nextSentence) {
+      return res.status(400).json({
+        error: 'La phrase est obligatoire pour enregistrer les corrections',
+      });
+    }
+
+    const requestedWords = Array.isArray(req.body?.words)
+      ? req.body.words
+      : Array.isArray(payload.words)
+        ? payload.words
+        : [];
+
+    const normalizedEntry = normalizeGeneratedPayload(
+      {
+        sentence: nextSentence,
+        words: requestedWords,
+      },
+      {
+        level: normalizeText(row.level || payload.level, 'CE1').toUpperCase(),
+        theme: normalizeText(row.theme || payload.theme, 'libre'),
+        provider: normalizeText(row.provider || payload.provider),
+        model: normalizeText(row.model || payload.model),
+      }
+    );
+
+    const serializedPayload = JSON.stringify({
+      sentence: normalizedEntry.sentence,
+      words: normalizedEntry.words,
+      level: normalizedEntry.level,
+      theme: normalizedEntry.theme,
+      provider: normalizedEntry.provider,
+      model: normalizedEntry.model,
+    });
+
+    await runAsync(
+      `UPDATE generated_sentences
+       SET sentence = ?, payload = ?
+       WHERE id = ?`,
+      [normalizedEntry.sentence, serializedPayload, sentenceId]
+    );
+
+    const updatedRow = await getGeneratedSentenceRowById(sentenceId);
+
+    return res.json({
+      sentence: buildGeneratedSentenceFromRow(updatedRow),
+    });
+  } catch (err) {
+    return res.status(400).json({
+      error: err.message || 'Erreur lors de la mise à jour de la phrase',
     });
   }
 });
@@ -1944,52 +1984,6 @@ router.get('/sentences-by-word', async (req, res) => {
   }
 });
 
-router.get('/generated-sentences/next', async (req, res) => {
-  try {
-    const level = normalizeText(req.query?.level).toUpperCase();
-    const theme = normalizeText(req.query?.theme);
-
-    if (level && !ALLOWED_LEVELS.has(level)) {
-      return res.status(400).json({ error: 'Le niveau doit être CE1 ou CE2' });
-    }
-
-    const row = await getLeastUsedSentence(level, theme);
-    if (!row) {
-      return res.status(404).json({ error: 'Aucune phrase générée n\'est disponible dans la base.' });
-    }
-
-    await runAsync(
-      'UPDATE generated_sentences SET compteur = COALESCE(compteur, 0) + 1 WHERE id = ?',
-      [row.id]
-    );
-
-    const payload = parseJsonSafely(row.payload);
-    const sentence = payload && typeof payload === 'object'
-      ? payload
-      : {
-        sentence: row.sentence,
-        level: row.level || level || 'CE1',
-        theme: row.theme || theme || 'libre',
-        provider: row.provider || '',
-        model: row.model || '',
-        words: [],
-      };
-
-    return res.json({
-      sentence: {
-        ...sentence,
-        id: row.id,
-        compteur: Number(row.compteur || 0) + 1,
-        createdAt: row.created_at || null,
-      },
-    });
-  } catch (err) {
-    return res.status(500).json({
-      error: err.message || 'Erreur lors de la récupération de la phrase en base',
-    });
-  }
-});
-
 router.post('/generated-sentences/import', async (req, res) => {
   try {
     const input = typeof req.body?.json === 'string'
@@ -2255,29 +2249,6 @@ router.post('/enrich-verb-tenses', async (req, res) => {
   }
 });
 
-router.delete('/generated-sentences/:id', async (req, res, next) => {
-  try {
-    if (!/^\d+$/.test(req.params.id)) {
-      return next();
-    }
-    const sentenceId = Number(req.params.id);
-    if (Number.isNaN(sentenceId)) {
-      return res.status(400).json({ error: 'Identifiant de phrase invalide' });
-    }
-
-    const result = await runAsync('DELETE FROM generated_sentences WHERE id = ?', [sentenceId]);
-    if (!result.changes) {
-      return res.status(404).json({ error: 'Phrase non trouvée' });
-    }
-
-    return res.json({ deleted: result.changes });
-  } catch (err) {
-    return res.status(500).json({
-      error: err.message || 'Erreur lors de la suppression de la phrase',
-    });
-  }
-});
-
 router.delete('/generated-sentences', async (req, res) => {
   try {
     const { where, params } = buildGeneratedSentenceFilters(req.query);
@@ -2291,6 +2262,26 @@ router.delete('/generated-sentences', async (req, res) => {
   } catch (err) {
     return res.status(500).json({
       error: err.message || 'Erreur lors de la suppression des phrases générées',
+    });
+  }
+});
+
+router.delete('/generated-sentences/:id', async (req, res) => {
+  try {
+    const sentenceId = Number(req.params.id);
+    if (!/^\d+$/.test(req.params.id) || Number.isNaN(sentenceId)) {
+      return res.status(400).json({ error: 'Identifiant de phrase invalide' });
+    }
+
+    const result = await runAsync('DELETE FROM generated_sentences WHERE id = ?', [sentenceId]);
+    if (!result.changes) {
+      return res.status(404).json({ error: 'Phrase non trouvée' });
+    }
+
+    return res.json({ deleted: result.changes });
+  } catch (err) {
+    return res.status(500).json({
+      error: err.message || 'Erreur lors de la suppression de la phrase',
     });
   }
 });

@@ -1,6 +1,10 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 
+const allowedHosts = process.env.VITE_ALLOWED_HOSTS
+  ? process.env.VITE_ALLOWED_HOSTS.split(",").map((h) => h.trim()).filter(Boolean)
+  : undefined;
+
 export default defineConfig({
   plugins: [react()],
   build: {
@@ -22,7 +26,7 @@ export default defineConfig({
     host: "0.0.0.0",
     port: 3000,
     strictPort: true,
-    allowedHosts: ["founder-lettuce-overspend.ngrok-free.dev"],
+    ...(allowedHosts ? { allowedHosts } : {}),
     proxy: {
       "/api": "http://backend:4000",
       "/screenshots": "http://backend:4000",
