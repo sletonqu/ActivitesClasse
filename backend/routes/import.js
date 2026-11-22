@@ -350,9 +350,9 @@ router.post('/csv', (req, res) => {
         return res.status(400).json({ error: 'Aucune ligne valide à importer' });
       }
 
-      const existing = await allAsync('SELECT name, firstname FROM students');
+      const existing = await allAsync('SELECT name, firstname, class_id FROM students');
       const existingKeys = new Set(
-        existing.map((row) => `${String(row.name).toLowerCase()}::${String(row.firstname).toLowerCase()}`)
+        existing.map((row) => `${String(row.class_id)}::${String(row.name).toLowerCase()}::${String(row.firstname).toLowerCase()}`)
       );
 
       const payloadKeys = new Set();
@@ -360,14 +360,13 @@ router.post('/csv', (req, res) => {
       let skippedDuplicates = 0;
 
       for (const row of validRows) {
-        const key = `${row.name.toLowerCase()}::${row.firstname.toLowerCase()}`;
+        const { classId, groupId } = await resolveStudentImportReferences(row);
+        const key = `${String(classId)}::${row.name.toLowerCase()}::${row.firstname.toLowerCase()}`;
 
         if (existingKeys.has(key) || payloadKeys.has(key)) {
           skippedDuplicates += 1;
           continue;
         }
-
-        const { classId, groupId } = await resolveStudentImportReferences(row);
 
         await runAsync(
           'INSERT INTO students (name, firstname, class_id, group_id) VALUES (?, ?, ?, ?)',
@@ -686,10 +685,15 @@ router.post('/global-csv', (req, res) => {
             }
           }
 
-          const existing = await getAsync(
-            'SELECT id FROM students WHERE LOWER(name) = LOWER(?) AND LOWER(firstname) = LOWER(?)',
-            [row.name, row.firstname]
-          );
+          const existing = targetClassId
+            ? await getAsync(
+                'SELECT id FROM students WHERE LOWER(name) = LOWER(?) AND LOWER(firstname) = LOWER(?) AND class_id = ?',
+                [row.name, row.firstname, targetClassId]
+              )
+            : await getAsync(
+                'SELECT id FROM students WHERE LOWER(name) = LOWER(?) AND LOWER(firstname) = LOWER(?) AND class_id IS NULL',
+                [row.name, row.firstname]
+              );
           let newId;
           if (existing) {
             newId = existing.id;

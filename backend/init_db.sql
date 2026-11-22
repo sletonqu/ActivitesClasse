@@ -34,8 +34,8 @@ CREATE TABLE IF NOT EXISTS students (
   FOREIGN KEY (group_id) REFERENCES groups(id)
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_students_name_firstname
-ON students(name, firstname);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_students_class_name_firstname
+ON students(class_id, name, firstname);
 
 CREATE TABLE IF NOT EXISTS activities (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

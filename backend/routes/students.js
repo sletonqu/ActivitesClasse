@@ -71,7 +71,12 @@ router.post('/', (req, res) => {
         'INSERT INTO students (name, firstname, class_id, group_id) VALUES (?, ?, ?, ?)',
         [name, firstname, classId, groupId],
         function onInsert(insertErr) {
-          if (insertErr) return res.status(500).json({ error: insertErr.message });
+          if (insertErr) {
+            if (insertErr.message && insertErr.message.includes('UNIQUE constraint failed')) {
+              return res.status(400).json({ error: 'Un élève avec ce nom et prénom existe déjà dans cette classe.' });
+            }
+            return res.status(500).json({ error: insertErr.message });
+          }
           return res.json({ id: this.lastID });
         }
       );
@@ -134,7 +139,12 @@ router.put('/:id', (req, res) => {
       'UPDATE students SET name = ?, firstname = ?, class_id = ?, group_id = ? WHERE id = ?',
       [name, firstname, classId, groupId, req.params.id],
       function onUpdate(err) {
-        if (err) return res.status(500).json({ error: err.message });
+        if (err) {
+          if (err.message && err.message.includes('UNIQUE constraint failed')) {
+            return res.status(400).json({ error: 'Un élève avec ce nom et prénom existe déjà dans cette classe.' });
+          }
+          return res.status(500).json({ error: err.message });
+        }
         return res.json({ updated: this.changes });
       }
     );

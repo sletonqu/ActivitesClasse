@@ -353,4 +353,62 @@ test('Export / Import CSV global - Alignement des colonnes et intégrité', asyn
     assert.equal(data.studentsImported, 1);
     assert.equal(data.activitiesImported, 1);
   });
+
+  await t.test('7. POST /api/import/global-csv autorise les élèves homonymes dans deux classes différentes sans fusion', async () => {
+    const homonymSuffix = `${testSuffix}_homonym`;
+    const homonymCsv = [
+      exportRouter.GLOBAL_CSV_HEADERS.join(','),
+      // Classe A
+      exportRouter.buildGlobalCsvRow({
+        entity: 'class',
+        name: `Classe A ${homonymSuffix}`,
+        class_id: 11111,
+      }),
+      // Classe B
+      exportRouter.buildGlobalCsvRow({
+        entity: 'class',
+        name: `Classe B ${homonymSuffix}`,
+        class_id: 22222,
+      }),
+      // Élève Thomas Martin dans Classe A
+      exportRouter.buildGlobalCsvRow({
+        entity: 'student',
+        name: `Dupont_${homonymSuffix}`,
+        firstname: 'Thomas',
+        class_id: 11111,
+        student_id: 33331,
+      }),
+      // Élève Thomas Martin dans Classe B (même nom et prénom)
+      exportRouter.buildGlobalCsvRow({
+        entity: 'student',
+        name: `Dupont_${homonymSuffix}`,
+        firstname: 'Thomas',
+        class_id: 22222,
+        student_id: 33332,
+      }),
+    ].join('\n');
+
+    const res = await fetch(`${baseUrl}/import/global-csv`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ csv: homonymCsv }),
+    });
+
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.classesImported, 2);
+    assert.equal(data.studentsImported, 2, 'Les deux élèves homonymes de classes différentes doivent être importés');
+
+    // Vérifier en base qu'il existe bien 2 élèves avec des IDs et class_id distincts
+    const rows = await new Promise((resolve, reject) => {
+      db.all(
+        'SELECT id, name, firstname, class_id FROM students WHERE name = ?',
+        [`Dupont_${homonymSuffix}`],
+        (err, results) => (err ? reject(err) : resolve(results))
+      );
+    });
+    assert.equal(rows.length, 2);
+    assert.notEqual(rows[0].id, rows[1].id);
+    assert.notEqual(rows[0].class_id, rows[1].class_id);
+  });
 });

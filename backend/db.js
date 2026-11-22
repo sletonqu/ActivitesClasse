@@ -50,6 +50,7 @@ function initializeTables() {
     }
 
     ensureGroupsSchema();
+    ensureStudentsSchema();
     ensureActivitiesSchema();
     ensureGeneratedSentencesSchema();
     ensureVocabularySchema();
@@ -154,6 +155,25 @@ function ensureGroupsSchema() {
         });
       }
     });
+  });
+}
+
+function ensureStudentsSchema() {
+  db.serialize(() => {
+    db.run('DROP INDEX IF EXISTS idx_students_name_firstname', (dropErr) => {
+      if (dropErr) {
+        console.error("Erreur lors de la suppression de l'ancien index idx_students_name_firstname:", dropErr.message);
+      }
+    });
+
+    db.run(
+      'CREATE UNIQUE INDEX IF NOT EXISTS idx_students_class_name_firstname ON students(class_id, name, firstname)',
+      (createErr) => {
+        if (createErr) {
+          console.error("Erreur lors de la création de l'index idx_students_class_name_firstname:", createErr.message);
+        }
+      }
+    );
   });
 }
 
@@ -334,8 +354,8 @@ function createTables() {
       FOREIGN KEY (group_id) REFERENCES groups(id)
     );
 
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_students_name_firstname
-    ON students(name, firstname);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_students_class_name_firstname
+    ON students(class_id, name, firstname);
 
     CREATE TABLE IF NOT EXISTS activities (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -403,6 +423,7 @@ function createTables() {
     }
 
     ensureGroupsSchema();
+    ensureStudentsSchema();
     ensureActivitiesSchema();
     ensureGeneratedSentencesSchema();
     ensureVocabularySchema();
