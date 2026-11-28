@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ActivityHero from "../components/ActivityHero";
 import ActivityActionsBar from "../components/ActivityActionsBar";
+import ActivityFeedbackMessage from "../components/ActivityFeedbackMessage";
 import ActivityStatus from "../components/ActivityStatus";
 import ActivitySummaryCard from "../components/ActivitySummaryCard";
 import PlacementDropZone from "../components/PlacementDropZone";
@@ -1183,7 +1184,7 @@ const VerbConjugationActivity = ({
 
       {!finished && (
         <ActivityStatus
-          id="verb-conjugation-status-panel"
+          id="verb-conjugation-status"
           progressBarId="verb-conjugation-progress-bar"
           progressPercent={progressPercent}
           label="Progression de la conjugaison"
@@ -1601,19 +1602,19 @@ const VerbConjugationActivity = ({
         </section>
       )}
 
-      {showMessage && (
-        <div
-          id="verb-conjugation-message"
-          className={`rounded-2xl border px-3 py-3 sm:px-4 sm:py-4 text-center font-semibold transition-opacity duration-500 ${finished && correctCount === totalSlots
-            ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+      <ActivityFeedbackMessage
+        id="verb-conjugation-message"
+        show={showMessage}
+        fade={fadeMessage}
+        tone={
+          finished && correctCount === totalSlots
+            ? "success"
             : finished
-              ? "border-amber-200 bg-amber-50 text-amber-800"
-              : "border-sky-200 bg-sky-50 text-sky-800"
-            } ${fadeMessage ? "opacity-0" : "opacity-100"}`}
-        >
-          {message}
-        </div>
-      )}
+              ? "warning"
+              : "info"
+        }
+        message={message}
+      />
 
       {/* Résumé de fin d'activité */}
       {finished && (

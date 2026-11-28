@@ -559,7 +559,7 @@ const CompareNumbersActivity = ({
 
       {!finished && (
         <ActivityStatus
-          id="compare-numbers-status-panel"
+          id="compare-numbers-status"
           progressBarId="compare-numbers-progress-bar"
           progressPercent={progressPercent}
           label="Progression de la comparaison"

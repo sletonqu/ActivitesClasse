@@ -24,7 +24,13 @@ Lorsque la tâche concerne la création ou la modification d'une activité dans 
   - **Bouton Valider** : Actif uniquement lorsqu'un niveau est en cours et qu'une réponse valide est prête (`isAnswerReady`), dans tous les modes.
   - **Redémarrage** : Toujours appeler `handleRoundRestart(allStudentsCompleted, onResetStudentRound)` avec ses 2 arguments positionnels avant de tenter un rechargement local.
 - **Gestion des Niveaux** : Si l'activité est nivelée, garantir que l'appel `onComplete` renverra bien la clé du niveau (`levelKey`) et le label lisible (`levelLabel`).
-- **Structure visuelle** : Maintenir le découpage conventionnel : Titre > Consigne > Contenu Manipulable > Feedback > Boutons d'action.
+- **Structure visuelle et organisation des blocs** : Maintenir impérativement le découpage conventionnel unifié :
+  - `ActivityHero` (id `${idPrefix}-hero`) : En-tête avec titre, consigne, badges et niveaux.
+  - `ActivityStatus` (id `${idPrefix}-status`, **jamais** `-status-panel`) : Barre de progression intégrée sans marge (`gap: 0`) sous le Hero.
+  - **Contenu manipulable** : Zone interactive de l'exercice. Un espacement standard `mt-2 = 8px` est appliqué automatiquement par le CSS global après le bloc Hero/Status.
+  - `ActivityFeedbackMessage` (id `${idPrefix}-message`) : Feedback temporaire sous le contenu manipulable et juste au-dessus des actions, géré via `useAutoDismissMessage`.
+  - `ActivitySummaryCard` (id `${idPrefix}-summary`) : Carte de résumé et score affichée à la fin (`finished`).
+  - `ActivityActionsBar` (id `${idPrefix}-actions`) : Toujours le dernier élément interactif tout en bas de l'activité, calé automatiquement en bas de l'écran (`mt-auto !important`).
 - **Création d'une nouvelle activité** : Suivre le skill `creation-activite` (`.agents/skills/creation-activite/SKILL.md`) qui détaille le workflow complet : composant, enregistrement, tests et vérification.
 
 ## 4. Règles Métier : Backend & Bases de Données

@@ -34,6 +34,7 @@ import ActivityHero from "../components/ActivityHero";
 import ActivityActionsBar from "../components/ActivityActionsBar";
 import ActivityStatus from "../components/ActivityStatus";
 import ActivitySummaryCard from "../components/ActivitySummaryCard";
+import ActivityFeedbackMessage from "../components/ActivityFeedbackMessage";
 import { parseActivityContent } from "../utils/activityUtils";
 
 // --- Configuration par défaut exportée ---
@@ -172,11 +173,12 @@ if (student) {
 
 Le rendu doit suivre strictement cet ordre vertical :
 
-1. **`<ActivityHero>`** — Titre + consigne + badges de compétence + boutons de niveaux
-2. **`<ActivityStatus>`** — Barre de progression (affichée sous le Hero tant que l'exercice n'est pas soumis)
-3. **Contenu manipulable** — Zone interactive principale de l'exercice
-4. **`<ActivitySummaryCard>`** — Résumé final et score (affiché après soumission/validation)
-5. **`<ActivityActionsBar>`** — **Toujours en dernier tout en bas** (Boutons d'action : Valider, Recommencer…)
+1. **`<ActivityHero>`** (id `${idPrefix}-hero`) — Titre + consigne + badges de compétence + boutons de niveaux
+2. **`<ActivityStatus>`** (id `${idPrefix}-status`, **jamais** `-status-panel`) — Barre de progression affichée sous le Hero tant que l'exercice n'est pas soumis. La fusion visuelle sans marge (`gap: 0px`) et les coins raccords sont gérés automatiquement par le CSS global.
+3. **Contenu manipulable** — Zone interactive principale de l'exercice. L'espacement de `mt-2 = 8px` après le bloc Hero/Status est automatiquement appliqué par le CSS global.
+4. **`<ActivityFeedbackMessage>`** (id `${idPrefix}-message`) — Message de feedback temporaire (bonne ou mauvaise réponse) géré avec le hook `useAutoDismissMessage`. Doit impérativement être placé **au-dessus de la barre d'actions**.
+5. **`<ActivitySummaryCard>`** (id `${idPrefix}-summary`) — Résumé final et score (affiché après soumission/validation)
+6. **`<ActivityActionsBar>`** (id `${idPrefix}-actions`) — **Toujours en dernier tout en bas** (Boutons d'action : Valider, Recommencer…). Calé automatiquement au fond de l'écran par le CSS global (`mt-auto !important`).
 
 > [!IMPORTANT]
 > `ActivityActionsBar` doit toujours être le **dernier élément interactif** en bas du conteneur principal. Il prend un tableau `actions` :

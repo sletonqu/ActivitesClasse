@@ -27,27 +27,29 @@ const ActivityHero = ({
   levelsId,
   disableAllLevels = false,
   instructionClassName = DEFAULT_INSTRUCTION_CLASSNAME,
+  className = "",
+  innerClassName = "",
 }) => {
   const skillDescription = getActiveSkillDescription(activityContent, currentLevel);
   const visibleBadges = showBadges
     ? [
-        ...badges,
-        ...(skillDescription
-          ? [{
-              key: "skill",
-              content: skillDescription,
-              className: "inline-flex items-center rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800",
-            }]
-          : []),
-      ]
+      ...badges,
+      ...(skillDescription
+        ? [{
+          key: "skill",
+          content: skillDescription,
+          className: "inline-flex items-center rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800",
+        }]
+        : []),
+    ]
     : [];
 
   return (
     <section
       id={`${idPrefix}-hero`}
-      className="rounded-2xl bg-linear-to-r from-sky-500 via-indigo-500 to-violet-500 p-px"
+      className={className || "rounded-2xl bg-linear-to-r from-sky-500 via-indigo-500 to-violet-500 p-px"}
     >
-      <div className="rounded-2xl bg-white p-3 sm:p-4">
+      <div className={innerClassName || "rounded-2xl bg-white p-3 sm:p-4"}>
         <div className="w-full min-w-0">
           <h3 id={`${idPrefix}-title`} className="mb-1 block w-full wrap-break-word text-lg font-bold text-slate-800 sm:text-2xl">
             {title}
@@ -85,11 +87,10 @@ const ActivityHero = ({
                   type="button"
                   disabled={isDisabled}
                   onClick={() => onSelectLevel?.(levelKey)}
-                  className={`${DEFAULT_LEVEL_BUTTON_CLASSNAME} ${
-                    currentLevel === levelKey
+                  className={`${DEFAULT_LEVEL_BUTTON_CLASSNAME} ${currentLevel === levelKey
                       ? "bg-indigo-600 text-white shadow-sm"
                       : "bg-slate-100 text-slate-800 hover:bg-slate-200"
-                  } ${isDisabled ? "disabled:cursor-not-allowed disabled:opacity-60" : ""}`}
+                    } ${isDisabled ? "disabled:cursor-not-allowed disabled:opacity-60" : ""}`}
                 >
                   {level.label}
                 </button>

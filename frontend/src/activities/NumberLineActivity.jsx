@@ -353,7 +353,7 @@ const NumberLineActivity = ({
 
       {!finished && (
         <ActivityStatus
-          id="number-line-status-panel"
+          id="number-line-status"
           progressBarId="number-line-progress-bar"
           progressPercent={progressPercent}
           label="Progression de la droite graduée"

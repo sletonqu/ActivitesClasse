@@ -683,7 +683,7 @@ const BaseTenBlocksActivity = ({
       />
 
       <ActivityStatus
-        id="base-ten-blocks-status-panel"
+        id="base-ten-blocks-status"
         progressBarId="base-ten-blocks-progress-bar"
         progressPercent={progressPercent}
         label="Progression des blocs"

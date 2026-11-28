@@ -602,7 +602,7 @@ const SentenceWordClassificationActivity = ({
 
       {!finished && (
         <ActivityStatus
-          id="sentence-word-classification-status-panel"
+          id="sentence-word-classification-status"
           progressBarId="sentence-word-classification-progress-bar"
           progressPercent={progressPercent}
           label="Progression du classement des mots dans les phrases"

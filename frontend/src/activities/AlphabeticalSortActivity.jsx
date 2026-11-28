@@ -500,7 +500,7 @@ const AlphabeticalSortActivity = ({
       {/* Barre de progression */}
       {!finished && !loadingWords && !loadingError && (
         <ActivityStatus
-          id="alphabetical-sort-status-panel"
+          id="alphabetical-sort-status"
           progressBarId="alphabetical-sort-progress-bar"
           progressPercent={progressPercent}
           label="Progression du classement"
@@ -534,7 +534,7 @@ const AlphabeticalSortActivity = ({
           {!finished && (
             <section
               id="alphabetical-sort-pool-section"
-              className="-mt-1 rounded-2xl border border-slate-200 bg-white shadow-xs"
+              className="mt-2 rounded-2xl border border-slate-200 bg-white shadow-xs"
             >
               <div className="border-b border-slate-100 px-2.5 py-2 sm:px-3 sm:py-2.5">
                 <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">

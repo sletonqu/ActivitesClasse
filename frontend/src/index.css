@@ -274,23 +274,59 @@ body {
   z-index: 1;
 }
 
-/* Harmonise vertical rhythm in all activity layouts */
-#activity-container [id$="-hero"]+[id$="-status-panel"] {
-  margin-top: 0.25rem !important;
+/* Assurer que chaque activité occupe toute la hauteur disponible dans son conteneur */
+#activity-container > div,
+#activity-container > section,
+#activity-container > form {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 0% !important;
+  min-height: 100% !important;
+  width: 100% !important;
 }
 
-#activity-container [id$="-status-panel"]+* {
-  margin-top: 0.6rem !important;
+/* Caler systématiquement toute barre d'actions d'activité en bas de l'écran */
+#activity-container [id$="-actions"] {
+  margin-top: auto !important;
+  padding-top: 0.5rem !important;
+}
+
+/* Espacement standard pour les messages de feedback au-dessus des actions */
+#activity-container [id$="-message"],
+#activity-container [id$="-feedback-banner"] {
+  margin-top: 0.5rem !important;
+  margin-bottom: 0.25rem !important;
+}
+
+/* Fusion automatique Hero + Status pour toutes les activités */
+#activity-container [id$="-hero"] {
+  margin-bottom: 0 !important;
+}
+
+#activity-container [id$="-hero"]:has(+ [id$="-status"]) {
+  border-bottom-left-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+#activity-container [id$="-hero"]:has(+ [id$="-status"]) > div {
+  border-bottom-left-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
+}
+
+#activity-container [id$="-status"] {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+/* Espace uniforme de mt-2 (8px = 0.5rem) après le bloc Hero/Status */
+#activity-container [id$="-status"] + *,
+#activity-container [id$="-hero"]:not(:has(+ [id$="-status"])) + * {
+  margin-top: 0.5rem !important;
 }
 
 #student-view-activity-panel.focused-mode-hide-restart button[id$="restart-button"] {
   display: none !important;
-}
-
-@media (min-width: 640px) {
-  #activity-container [id$="-status-panel"]+* {
-    margin-top: 0.8rem !important;
-  }
 }
 
 h1 {

@@ -550,7 +550,7 @@ const WordClassificationActivity = ({
 
       {!finished && (
         <ActivityStatus
-          id="word-classification-status-panel"
+          id="word-classification-status"
           progressBarId="word-classification-progress-bar"
           progressPercent={progressPercent}
           label="Progression du classement des mots"

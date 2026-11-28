@@ -3,6 +3,7 @@ import ActivityHero from "../components/ActivityHero";
 import ActivityStatus from "../components/ActivityStatus";
 import ActivitySummaryCard from "../components/ActivitySummaryCard";
 import ActivityActionsBar from "../components/ActivityActionsBar";
+import ActivityFeedbackMessage from "../components/ActivityFeedbackMessage";
 import useAutoDismissMessage from "../hooks/useAutoDismissMessage";
 import {
   parseActivityContent,
@@ -739,7 +740,7 @@ const FindVerbAndInfinitiveActivity = ({
 
       {!finished && (
         <ActivityStatus
-          id="find-verb-infinitive-status-panel"
+          id="find-verb-infinitive-status"
           progressBarId="find-verb-infinitive-progress-bar"
           progressPercent={progressPercent}
           label="Progression dans les phrases"
@@ -968,18 +969,13 @@ const FindVerbAndInfinitiveActivity = ({
           )}
 
           {/* Feedback temporaire ou message */}
-          {showMessage && (
-            <div
-              id="find-verb-infinitive-message"
-              className={`rounded-2xl border px-4 py-3 text-center font-semibold transition-opacity duration-500 ${
-                isSuccessMessage
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                  : "border-amber-200 bg-amber-50 text-amber-900"
-              } ${fadeMessage ? "opacity-0" : "opacity-100"}`}
-            >
-              {message}
-            </div>
-          )}
+          <ActivityFeedbackMessage
+            id="find-verb-infinitive-message"
+            show={showMessage}
+            fade={fadeMessage}
+            tone={isSuccessMessage ? "success" : "warning"}
+            message={message}
+          />
         </>
       )}
 

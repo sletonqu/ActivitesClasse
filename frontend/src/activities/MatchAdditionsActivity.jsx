@@ -487,7 +487,7 @@ const MatchAdditionsActivity = ({
 
       {!finished && (
         <ActivityStatus
-          id="match-additions-status-panel"
+          id="match-additions-status"
           progressBarId="match-additions-progress-bar"
           progressPercent={progressPercent}
           label="Progression des opérations"

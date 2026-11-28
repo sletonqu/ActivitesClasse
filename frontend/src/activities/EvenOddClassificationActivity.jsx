@@ -383,7 +383,7 @@ const EvenOddClassificationActivity = ({
 
       {!finished && (
         <ActivityStatus
-          id="even-odd-status-panel"
+          id="even-odd-status"
           progressBarId="even-odd-progress-bar"
           progressPercent={progressPercent}
           label="Progression du classement"

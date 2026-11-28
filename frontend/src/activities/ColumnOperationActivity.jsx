@@ -655,7 +655,7 @@ const ColumnOperationActivity = ({
 
       {!finished && (
         <ActivityStatus
-          id="column-addition-status-panel"
+          id="column-addition-status"
           progressBarId="column-addition-progress-bar"
           progressPercent={progressPercent}
           label="Progression de l'addition"

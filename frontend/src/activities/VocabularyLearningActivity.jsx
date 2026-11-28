@@ -3,6 +3,7 @@ import ActivityHero from "../components/ActivityHero";
 import ActivityStatus from "../components/ActivityStatus";
 import ActivitySummaryCard from "../components/ActivitySummaryCard";
 import ActivityActionsBar from "../components/ActivityActionsBar";
+import ActivityFeedbackMessage from "../components/ActivityFeedbackMessage";
 import VocabularyProgressBadge from "../components/VocabularyProgressBadge";
 import { resolveVocabularyImageUrl } from "../components/VocabularyImagePreview";
 import useAutoDismissMessage from "../hooks/useAutoDismissMessage";
@@ -957,7 +958,7 @@ const VocabularyLearningActivity = ({
   return (
     <section
       id="vocabulary-learning-activity"
-      className="mx-auto flex w-full max-w-4xl flex-col gap-3 p-2 sm:p-4"
+      className="mx-auto flex w-full max-w-full flex-1 flex-col gap-0 p-1 sm:p-2"
     >
       {/* 1. ActivityHero */}
       <ActivityHero
@@ -988,23 +989,6 @@ const VocabularyLearningActivity = ({
           progressPercent={progressPercent}
           label={`Mot ${currentWordIndex + 1} sur ${sessionWords.length}`}
         />
-      )}
-
-      {/* Feedback immédiat temporaire (affiché dès qu'une réponse est soumise) */}
-      {showFeedbackBanner && feedbackBanner && (
-        <div
-          id="vocabulary-learning-feedback-banner"
-          role="status"
-          className={`rounded-xl border-2 px-4 py-2.5 text-sm sm:text-base font-extrabold shadow-xs transition-opacity duration-500 ${fadeFeedbackBanner ? "opacity-0" : "opacity-100"
-            } ${feedbackBanner.type === "success"
-              ? "border-emerald-300 bg-emerald-50 text-emerald-900"
-              : feedbackBanner.type === "warning"
-                ? "border-amber-300 bg-amber-50 text-amber-900"
-                : "border-rose-300 bg-rose-50 text-rose-900"
-            }`}
-        >
-          {feedbackBanner.text}
-        </div>
       )}
 
       {/* 3. Contenu manipulable */}
@@ -1111,14 +1095,14 @@ const VocabularyLearningActivity = ({
               <div className="space-y-1">
                 <div
                   id="vocabulary-discovery-word"
-                  className="text-2xl sm:text-3xl font-black text-indigo-950"
+                  className="text-3xl sm:text-5xl font-black text-indigo-950 tracking-tight"
                 >
                   {currentWord.word}
                 </div>
                 {currentWord.nature && (
                   <span
                     id="vocabulary-discovery-nature"
-                    className="inline-block rounded-full bg-indigo-100 px-3 py-0.5 text-xs font-bold text-indigo-800"
+                    className="inline-block rounded-full bg-indigo-100 px-3.5 py-1 text-sm font-bold text-indigo-800"
                   >
                     {currentWord.nature}
                   </span>
@@ -1127,7 +1111,7 @@ const VocabularyLearningActivity = ({
 
               <div
                 id="vocabulary-discovery-definition"
-                className="max-w-xl rounded-2xl border border-indigo-200 bg-indigo-50/70 px-5 py-3.5 text-base sm:text-lg font-semibold text-slate-800"
+                className="w-full max-w-4xl rounded-2xl border border-indigo-200 bg-indigo-50/70 px-6 py-4 text-xl sm:text-2xl font-bold text-slate-800"
               >
                 « {currentWord.definition} »
               </div>
@@ -1153,13 +1137,13 @@ const VocabularyLearningActivity = ({
                 />
               )}
 
-              <div className="space-y-2 max-w-xl">
-                <p className="text-xs sm:text-sm font-bold uppercase tracking-wide text-indigo-700">
+              <div className="space-y-2 w-full max-w-4xl">
+                <p className="text-sm sm:text-base font-extrabold uppercase tracking-wide text-indigo-700">
                   Quel mot correspond à cette définition ?
                 </p>
                 <div
                   id="vocabulary-revision-definition-prompt"
-                  className="rounded-2xl border-2 border-indigo-200 bg-indigo-50/70 px-5 py-3.5 text-base sm:text-lg font-bold text-slate-900"
+                  className="w-full rounded-2xl border-2 border-indigo-200 bg-indigo-50/70 px-6 py-4 text-xl sm:text-2xl font-bold text-slate-900"
                 >
                   « {currentWord.definition} »
                 </div>
@@ -1173,13 +1157,13 @@ const VocabularyLearningActivity = ({
               id={`vocabulary-sentence-step-${currentStepType}`}
               className="flex flex-col items-center gap-4 text-center py-2"
             >
-              <p className="text-xs sm:text-sm font-bold uppercase tracking-wide text-indigo-700">
+              <p className="text-sm sm:text-base font-extrabold uppercase tracking-wide text-indigo-700">
                 Clique sur le mot qui complète correctement la phrase :
               </p>
 
               <div
                 id="vocabulary-cloze-sentence-display"
-                className="w-full max-w-2xl rounded-2xl border-2 border-slate-200 bg-slate-50 px-5 py-4 text-lg sm:text-2xl font-bold leading-relaxed text-slate-900"
+                className="w-full max-w-4xl rounded-2xl border-2 border-slate-200 bg-slate-50 px-6 py-5 text-xl sm:text-3xl font-extrabold leading-relaxed text-slate-900"
               >
                 {renderClozeWithSelection(currentClozeSentence)}
               </div>
@@ -1206,7 +1190,7 @@ const VocabularyLearningActivity = ({
                       setHasInteracted(true);
                       setSelectedChoice(choice);
                     }}
-                    className={`rounded-2xl border-2 px-4 py-3.5 text-base sm:text-lg font-extrabold transition-all ${isEliminated
+                    className={`rounded-2xl border-2 px-5 py-4 sm:py-5 text-lg sm:text-2xl font-extrabold transition-all ${isEliminated
                       ? "cursor-not-allowed border-rose-300 bg-rose-50 text-rose-400 line-through opacity-70"
                       : isSelected
                         ? "border-indigo-600 bg-indigo-600 text-white shadow-md scale-[1.02]"
@@ -1222,7 +1206,18 @@ const VocabularyLearningActivity = ({
         </div>
       ) : null}
 
-      {/* 4. ActivitySummaryCard (affiché en fin de session) */}
+      {/* 4. Feedback temporaire au-dessus de la barre d'actions */}
+      {!finished && (
+        <ActivityFeedbackMessage
+          id="vocabulary-learning-feedback-banner"
+          show={showFeedbackBanner && Boolean(feedbackBanner)}
+          fade={fadeFeedbackBanner}
+          tone={feedbackBanner?.type || "info"}
+          message={feedbackBanner?.text}
+        />
+      )}
+
+      {/* 5. ActivitySummaryCard (affiché en fin de session) */}
       {finished && (
         <div id="vocabulary-learning-summary-wrapper" className="space-y-4">
           <ActivitySummaryCard
@@ -1287,7 +1282,7 @@ const VocabularyLearningActivity = ({
       {/* 5. ActivityActionsBar — Toujours en dernier tout en bas */}
       <ActivityActionsBar
         id="vocabulary-learning-actions"
-        className="flex flex-wrap justify-center gap-3"
+        className="mt-auto flex flex-wrap justify-center gap-3 pt-1"
         actions={[
           {
             id: "vocabulary-learning-validate-button",

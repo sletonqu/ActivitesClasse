@@ -16,7 +16,7 @@ describe("WriteFractionsActivity", () => {
 
     expect(html).toContain('id="write-fractions-activity-root"');
     expect(html).toContain('id="write-fractions-hero"');
-    expect(html).toContain('id="write-fractions-status-panel"');
+    expect(html).toContain('id="write-fractions-status"');
     expect(html).toContain('id="write-fractions-progress-bar"');
     expect(html).toContain('id="write-fractions-grid"');
     expect(html).toContain('id="write-fractions-actions"');

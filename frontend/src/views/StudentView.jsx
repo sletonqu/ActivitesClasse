@@ -748,7 +748,7 @@ const StudentView = () => {
 
         <div
           id="student-view-main-layout"
-          className={`mt-auto sticky bottom-0 z-10 grid w-full grid-cols-1 items-stretch gap-1 ${isDemoMode || isFocusedMode ? "lg:grid-cols-1" : "lg:grid-cols-[130px_minmax(0,1fr)_140px]"
+          className={`sticky bottom-0 z-10 grid w-full grid-cols-1 items-stretch gap-1 ${headerCollapsed ? "mt-0 flex-1 h-full" : "mt-auto"} ${isDemoMode || isFocusedMode ? "lg:grid-cols-1" : "lg:grid-cols-[130px_minmax(0,1fr)_140px]"
             }`}
         >
           {!isDemoMode && !isFocusedMode && (
@@ -767,7 +767,7 @@ const StudentView = () => {
 
           <div
             id="student-view-activity-panel"
-            className={`w-full min-w-0 ${isFocusedMode && !focusedActivityCompleted ? "focused-mode-hide-restart" : ""}`}
+            className={`w-full min-w-0 ${headerCollapsed ? "flex-1 flex flex-col h-full" : ""} ${isFocusedMode && !focusedActivityCompleted ? "focused-mode-hide-restart" : ""}`}
           >
             {isFocusedMode && focusedModeError ? (
               <div id="student-focused-mode-error" className="rounded-xl bg-red-50 p-4 text-red-700 shadow-sm border border-red-200">
@@ -778,7 +778,7 @@ const StudentView = () => {
                 Sélectionnez une activité active pour commencer.
               </div>
             ) : isDemoMode ? (
-              <div className="space-y-3">
+              <div className={`space-y-3 ${headerCollapsed ? "flex-1 flex flex-col h-full" : ""}`}>
                 <ActivityContainer
                   key={`demo-${selectedActivityId}-${activityRunToken}`}
                   student={null}
@@ -793,7 +793,7 @@ const StudentView = () => {
                 />
               </div>
             ) : selectedStudent ? (
-              <div className="space-y-2.5">
+              <div className={`space-y-2.5 ${headerCollapsed ? "flex-1 flex flex-col h-full" : ""}`}>
                 <ActivityContainer
                   key={`${selectedStudent.id}-${selectedActivityId}-${activityRunToken}`}
                   student={selectedStudent}

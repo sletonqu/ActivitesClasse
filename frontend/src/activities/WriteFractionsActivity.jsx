@@ -549,7 +549,7 @@ const WriteFractionsActivity = ({
       {!submitted && (
         <div className="-mb-1.5 sm:-mb-2">
           <ActivityStatus
-            id="write-fractions-status-panel"
+            id="write-fractions-status"
             progressBarId="write-fractions-progress-bar"
             progressPercent={progressPercent}
             label="Progression de l'exercice"

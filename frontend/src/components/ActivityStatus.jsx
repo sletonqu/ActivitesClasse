@@ -14,17 +14,20 @@ const ActivityStatus = ({
   progressBarId,
   progressPercent = 0,
   label = "Progression de l'activité",
+  className = "",
+  innerClassName = "",
+  barClassName = "",
 }) => {
   const safeProgressPercent = clampPercent(progressPercent);
 
   return (
     <section
       id={id}
-      className="rounded-2xl border border-slate-200 bg-white p-2.5 shadow-xs sm:p-3"
+      className={className || "w-full h-3.5 bg-slate-200/90 overflow-hidden rounded-t-none rounded-b-xl border-x border-b border-indigo-200/60"}
       aria-label={label}
     >
       <span className="sr-only">{label} : {safeProgressPercent}%</span>
-      <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 sm:h-2.5">
+      <div className={innerClassName || "w-full h-full rounded-t-none rounded-b-xl overflow-hidden"}>
         <div
           id={progressBarId}
           role="progressbar"
@@ -32,7 +35,7 @@ const ActivityStatus = ({
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={safeProgressPercent}
-          className="h-full rounded-full bg-linear-to-r from-sky-500 to-indigo-600 transition-all duration-300"
+          className={barClassName || "h-full rounded-t-none rounded-b-xl bg-linear-to-r from-sky-500 to-indigo-600 transition-all duration-300"}
           style={{ width: `${safeProgressPercent}%` }}
         />
       </div>

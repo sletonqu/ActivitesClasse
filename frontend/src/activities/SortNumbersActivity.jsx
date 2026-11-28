@@ -336,7 +336,7 @@ const SortNumbersActivity = ({
 
       {!finished && (
         <ActivityStatus
-          id="sort-numbers-status-panel"
+          id="sort-numbers-status"
           progressBarId="sort-numbers-progress-bar"
           progressPercent={progressPercent}
           label="Progression du classement"

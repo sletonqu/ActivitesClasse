@@ -3,6 +3,7 @@ import ActivityHero from "../components/ActivityHero";
 import ActivityStatus from "../components/ActivityStatus";
 import ActivitySummaryCard from "../components/ActivitySummaryCard";
 import ActivityActionsBar from "../components/ActivityActionsBar";
+import ActivityFeedbackMessage from "../components/ActivityFeedbackMessage";
 import useAutoDismissMessage from "../hooks/useAutoDismissMessage";
 import { parseActivityContent, getSafeDisplayText, parsePositiveInt, handleRoundRestart } from "../utils/activityUtils";
 import { API_URL } from "../config/api";
@@ -531,7 +532,7 @@ const HomophonesActivity = ({
 
       {!finished && (
         <ActivityStatus
-          id="homophones-status-panel"
+          id="homophones-status"
           progressBarId="homophones-progress-bar"
           progressPercent={progressPercent}
           label="Progression du remplissage des phrases"
@@ -640,18 +641,13 @@ const HomophonesActivity = ({
             </section>
           )}
 
-          {showMessage && (
-            <div
-              id="homophones-message"
-              className={`rounded-2xl border px-3 py-3 sm:px-4 sm:py-4 text-center font-semibold transition-opacity duration-500 ${
-                isCorrect
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                  : "border-rose-200 bg-rose-50 text-rose-800"
-              } ${fadeMessage ? "opacity-0" : "opacity-100"}`}
-            >
-              {message}
-            </div>
-          )}
+          <ActivityFeedbackMessage
+            id="homophones-message"
+            show={showMessage}
+            fade={fadeMessage}
+            tone={isCorrect}
+            message={message}
+          />
         </>
       )}
 

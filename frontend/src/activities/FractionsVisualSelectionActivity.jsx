@@ -519,7 +519,7 @@ const FractionsVisualSelectionActivity = ({
 
       {!finished && (
         <ActivityStatus
-          id="fractions-selection-status-panel"
+          id="fractions-selection-status"
           progressBarId="fractions-selection-progress-bar"
           progressPercent={progressPercent}
           label="Progression de la sélection de la fraction"

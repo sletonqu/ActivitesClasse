@@ -480,7 +480,7 @@ const CountPencilsByTensActivity = ({
       />
 
       <ActivityStatus
-        id="count-pencils-by-tens-status-panel"
+        id="count-pencils-by-tens-status"
         progressBarId="count-pencils-by-tens-progress-bar"
         progressPercent={progressPercent}
         label="Progression des crayons"

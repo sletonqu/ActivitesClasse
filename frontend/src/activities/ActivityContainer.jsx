@@ -111,11 +111,11 @@ const ActivityContainer = ({ student, content, onComplete, activityJsFile, activ
   return (
     <div
       id="activity-container-wrapper"
-      className="mx-auto mt-0 w-full min-w-0"
+      className="mx-auto mt-0 w-full min-w-0 flex-1 flex flex-col h-full"
     >
       <div
         id="activity-container"
-        className="activity-print-zone mx-auto w-full min-w-0 max-w-full overflow-x-auto rounded-lg bg-white px-1.5 pt-1.5 pb-0 shadow-sm sm:px-2 sm:pt-2 sm:pb-0 print:max-w-[300mm] print:overflow-visible print:p-6"
+        className="activity-print-zone mx-auto w-full min-w-0 max-w-full flex-1 flex flex-col overflow-x-auto rounded-lg bg-white px-1.5 pt-1.5 pb-0 shadow-sm sm:px-2 sm:pt-2 sm:pb-0 print:max-w-[300mm] print:overflow-visible print:p-6"
       >
         <Suspense
           fallback={
