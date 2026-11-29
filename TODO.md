@@ -64,5 +64,10 @@ bouton 'pause' / 'continue'
 - **Parcours / Séquences d'ateliers** : enchaîner 2 à 3 activités ciblées derrière un même QR code / lien Focus pour éviter les manipulations sur tablette entre deux exercices.
 - **Progression participative en atelier & Classement alternatif** : garder le classement actuel (`LeaderboardPanel`), tout en ajoutant un mode **objectif collectif d'atelier** (jauge participative de classe/groupe) et un mode **progression personnelle** (comparaison avec ses propres essais précédents).
 - **Séparation « Outils de classe » (TNI)** : isoler tableau blanc, sonomètre et future *Copie cachée* dans un tiroir outils dédié, enrichi d'un minuteur visuel et d'un tirage au sort d'élèves.
-- **[FAIT] Sécurisation de l'accès réseau hybride (TBI local + Mode Focus tablettes via ngrok)** : isolation stricte des accès externes par middleware backend (seules les sessions Focus pourvues d'un jeton signé HMAC sont autorisées, blocage 403 des routes admin/teacher/results et du mode libre), garde de navigation frontend (`RestrictedRouteGuard`), et bascule Réseau Local / Tablettes Internet dans le panneau Atelier (`WorkshopManagementPanel`).
+- **[FAIT] Sécurisation de l'accès réseau hybride (TBI local + Mode Focus tablettes via ngrok)** :
+  - Isolation stricte des accès externes par middleware backend (`restrictExternalAccess.js`) : blocage 403 des routes `/teacher`, `/admin`, `/results`, `/api/export`, `/api/teachers`, etc. et du mode libre.
+  - Sessions d'atelier protégées par jetons éphémères signés HMAC-SHA256 (`focusToken.js`, validité 24h) : la tablette charge exclusivement les données de l'élève et de l'activité ciblée (respect strict du RGPD, zéro fuite de l'annuaire).
+  - Garde de navigation frontend (`RestrictedRouteGuard.jsx`) pour les vues de gestion et écran d'attente sécurisé sur `/` si aucun jeton n'est fourni.
+  - Panneau Atelier Enseignant (`WorkshopManagementPanel`) : bascule Réseau Local / Tablettes Internet, normalisation automatique des URLs en HTTPS et génération des liens signés.
+  - Fonctionnement local au TBI / PC maître préservé à 100% sans aucune restriction ni mot de passe.
 
