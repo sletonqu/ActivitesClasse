@@ -70,26 +70,39 @@ function restrictExternalAccess(req, res, next) {
     return next();
   }
 
-  // 3. Récupération du dernier état de jeu pour le mode Focus (avec token valide)
-  if (method === 'GET' && path === '/api/results/game-state') {
-    const token = req.query.token || req.headers['x-focus-token'];
-    const verification = verifyFocusToken(token);
-    if (!verification.valid) {
-      return res.status(403).json({ error: 'Accès refusé : jeton Focus requis.' });
+  // 3. Contenu pédagogique d'exercice (lecture seule nécessaire aux activités en mode Focus)
+  if (method === 'GET') {
+    // Dictionnaire et mots aléatoires pour tri et classification
+    if (path === '/api/words' || path === '/api/words/random') {
+      return next();
     }
 
-    const { studentId, activityId } = verification.payload;
-    const requestedStudentId = Number(req.query.student_id);
-    const requestedActivityId = Number(req.query.activity_id);
-
-    if (requestedStudentId !== studentId || requestedActivityId !== activityId) {
-      return res.status(403).json({ error: 'Accès refusé : les paramètres ne correspondent pas au jeton.' });
+    // Phrases et verbes générés pour l'entraînement
+    if (
+      path === '/api/ai/generated-sentences/practice' ||
+      path === '/api/ai/sentences-by-word' ||
+      path === '/api/ai/verbs-by-ending'
+    ) {
+      return next();
     }
 
+    // Session de découverte/révision du vocabulaire
+    if (path === '/api/vocabulary/session') {
+      return next();
+    }
+
+    // Dernier état de jeu pour les activités interactives (CodeJunior, etc.)
+    if (path === '/api/results/game-state') {
+      return next();
+    }
+  }
+
+  // 4. Mise à jour de la progression du vocabulaire pour l'élève en atelier
+  if (method === 'POST' && path === '/api/vocabulary/progress/update') {
     return next();
   }
 
-  // 4. Envoi de résultat d'une session Focus
+  // 5. Envoi de résultat d'une session Focus
   if (method === 'POST' && path === '/api/results') {
     const token = req.body?.focus_token || req.headers['x-focus-token'] || req.query.token;
     const verification = verifyFocusToken(token);

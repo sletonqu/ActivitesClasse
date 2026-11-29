@@ -51,6 +51,7 @@ describe("WorkshopManagementPanel", () => {
         selectedActivityId="100"
         onSelectGroupId={() => {}}
         onSelectActivityId={() => {}}
+        defaultNetworkMode="local"
       />
     );
 
@@ -78,6 +79,7 @@ describe("WorkshopManagementPanel", () => {
         selectedActivityId="100"
         onSelectGroupId={() => {}}
         onSelectActivityId={() => {}}
+        defaultNetworkMode="local"
       />
     );
 
@@ -106,7 +108,7 @@ describe("WorkshopManagementPanel", () => {
     expect(html).toContain("Aucun élève trouvé dans les groupes de cette classe.");
   });
 
-  it("affiche la bascule de mode réseau (local / ngrok)", () => {
+  it("affiche la bascule de mode réseau avec 'Tablettes Internet (ngrok)' sélectionné par défaut", () => {
     const html = renderToStaticMarkup(
       <WorkshopManagementPanel
         selectedClass={dummyClass}
@@ -124,6 +126,8 @@ describe("WorkshopManagementPanel", () => {
     expect(html).toContain('id="workshop-mode-ngrok-button"');
     expect(html).toContain("Réseau local (TBI / Wi-Fi)");
     expect(html).toContain("Tablettes Internet (ngrok)");
+    // Le bouton ngrok possède la classe active bg-white text-indigo-700
+    expect(html).toMatch(/id="workshop-mode-ngrok-button"[^>]*bg-white text-indigo-700/);
   });
 });
 

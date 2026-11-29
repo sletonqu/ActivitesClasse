@@ -562,7 +562,7 @@ const StudentView = () => {
       content: normalizedNextContent,
     });
 
-    if (!selectedActivity?.id) {
+    if (!selectedActivity?.id || isFocusedMode || isExternalHost()) {
       return;
     }
 

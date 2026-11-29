@@ -35,10 +35,11 @@ const WorkshopManagementPanel = ({
   selectedActivityId = "",
   onSelectGroupId,
   onSelectActivityId,
+  defaultNetworkMode = "ngrok",
 }) => {
   const [message, setMessage] = useState("");
   const { show: showMessage, fade: fadeMessage } = useAutoDismissMessage(message, setMessage);
-  const [networkMode, setNetworkMode] = useState("local"); // "local" | "ngrok"
+  const [networkMode, setNetworkMode] = useState(defaultNetworkMode); // "ngrok" | "local"
   const [tokensByStudentId, setTokensByStudentId] = useState({});
   const [loadingTokens, setLoadingTokens] = useState(false);
 

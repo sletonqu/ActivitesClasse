@@ -8,6 +8,7 @@ const { restrictExternalAccess } = require('../middlewares/restrictExternalAcces
 const focusRouter = require('./focus');
 const resultsRouter = require('./results');
 const teachersRouter = require('./teachers');
+const wordsRouter = require('./words');
 
 function createTestApp() {
   const app = express();
@@ -16,6 +17,7 @@ function createTestApp() {
   app.use('/api/focus', focusRouter);
   app.use('/api/results', resultsRouter);
   app.use('/api/teachers', teachersRouter);
+  app.use('/api/words', wordsRouter);
   return app;
 }
 
@@ -226,5 +228,36 @@ describe('Sécurité Focus & Restriction Externe (ngrok)', () => {
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.ok(data.id);
+  });
+
+  it('Externe (ngrok) : autorise la lecture des mots pour les activités (GET /api/words/random)', async () => {
+    const res = await fetch(`${baseUrl}/words/random?limit=5`, {
+      headers: {
+        'ngrok-trace-id': 'simulated-trace-id',
+        'x-forwarded-host': 'test-tunnel.ngrok-free.app',
+      },
+    });
+
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.ok(Array.isArray(data.words));
+  });
+
+  it('Externe (ngrok) : refuse la modification du dictionnaire (POST /api/words)', async () => {
+    const res = await fetch(`${baseUrl}/words`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'ngrok-trace-id': 'simulated-trace-id',
+        'x-forwarded-host': 'test-tunnel.ngrok-free.app',
+      },
+      body: JSON.stringify({
+        word: 'pirate',
+      }),
+    });
+
+    assert.equal(res.status, 403);
+    const data = await res.json();
+    assert.ok(data.error.includes("Accès refusé depuis l'extérieur"));
   });
 });
