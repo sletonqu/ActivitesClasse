@@ -72,32 +72,38 @@ Cet audit s'appuie sur l'inspection du code source (backend Express/SQLite, fron
 
 ### 2. Sécurité & Architecture d'accès hybride (TBI hors-ligne + Tablettes `ngrok`)
 
-#### Constats actuels
-- [frontend/src/App.jsx](../frontend/src/App.jsx#L23-L28) n'a ni route `/login` ni garde d'accès sur `/admin`, `/teacher` et `/results` ; aucun composant frontend n'appelle `/api/auth/login` ([backend/routes/auth.js](../backend/routes/auth.js)).
-- `SELECT * FROM teachers` dans [backend/routes/teachers.js](../backend/routes/teachers.js) expose les mots de passe en clair.
-- [frontend/src/views/StudentView.jsx](../frontend/src/views/StudentView.jsx#L487-L534) (`handleActivityContentChange`) appelle `PUT /api/activities/:id` depuis la vue élève (utilisé pour sauvegarder les réglages du sonomètre).
-- [frontend/src/views/ResultsView.jsx](../frontend/src/views/ResultsView.jsx#L767) rend `game_state_summary` via `dangerouslySetInnerHTML={{ __html: gameStateSummary }}` (sûr aujourd'hui avec `CodeJuniorActivity.jsx:50`, mais non assaini si altéré via CSV/API).
+#### Constats et arbitrage
+- **Usage en classe** : au TBI / PC maître, l'accès doit être 100% direct et sans friction (pas de mot de passe ni de code PIN bloquant le travail de l'enseignant).
+- **Usage en atelier tablettes (`ngrok`)** : l'accès via ngrok est **strictement réservé au Mode Focus** pour l'activité et l'élève désignés. Aucune vue d'administration (`/teacher`, `/admin`, `/results`), aucun accès au mode libre (`/`) et aucune route d'API sensible (`/api/teachers`, `/api/export`, etc.) ne doit être accessible depuis l'extérieur.
 
-#### Architecture recommandée : Verrouillage à deux niveaux (sans Internet requis au TBI)
+#### Architecture implémentée : Isolation stricte du tunnel ngrok par jetons Focus signés
 
 ```mermaid
 flowchart TD
     Req["Requête entrante"] --> IsLocal{"Origine locale (PC TBI / LAN) ?"}
-    IsLocal -- "Oui (mode classe / démo hors-ligne)" --> RoleCheck{"Route /api/admin, /teacher, /results, /system ?"}
-    IsLocal -- "Non (via tunnel ngrok / Internet)" --> HasToken{"Jeton QR atelier ou Cookie PIN du jour valide ?"}
-    HasToken -- "Non" --> PinScreen["Écran Code PIN tournant (4 chiffres) / 401 API"]
-    HasToken -- "Oui (Session élève/atelier)" --> RoleCheck
-    RoleCheck -- "Non (Espace Élève / Activités / POST score)" --> AllowStudent["Accès autorisé"]
-    RoleCheck -- "Oui" --> TeacherAuth{"Cookie Session Enseignant/Admin valide ?"}
-    TeacherAuth -- "Non" --> LoginModal["Écran / Modal Connexion Enseignant (scrypt)"]
-    TeacherAuth -- "Oui" --> AllowAdmin["Accès Gestion autorisé"]
+    IsLocal -- "Oui (TBI / Réseau classe)" --> LocalAccess["Accès complet sans restriction"]
+    IsLocal -- "Non (via tunnel ngrok / Internet)" --> CheckRoute{"Route demandée ?"}
+    CheckRoute -- "/teacher, /admin, /results ou API de gestion" --> DenyExternal["403 Forbidden / Écran d'accès réservé"]
+    CheckRoute -- "/ (Vue élève sans jeton)" --> WaitingScreen["Écran d'attente Atelier Tablette"]
+    CheckRoute -- "Mode Focus avec focusToken signé" --> ValidateToken{"Signature HMAC & Expiration valides ?"}
+    ValidateToken -- "Non" --> InvalidToken["401 / 403 Jeton invalide ou expiré"]
+    ValidateToken -- "Oui" --> FocusOnly["Activité & Élève ciblés uniquement (POST score autorisé)"]
 ```
 
-1. **Protection externe des ateliers (`ngrok`) par code PIN tournant + QR Focus** :
-   - Dès que la requête provient de l'extérieur (détectée via `Host` / `X-Forwarded-Host` différent de `localhost`/`127.0.0.1`/IP LAN privée, ou via un flag de configuration `EXTERNAL_PIN_ENABLED`), le backend exige une **session atelier valide** (cookie `HttpOnly` signé HMAC avec le secret local du serveur).
-   - **Code PIN tournant à 4 chiffres** : un bouton dans `/teacher` (« Code d'accès tablettes ») génère ou affiche un code à 4 chiffres valable pour la séance/journée (renouvelable à la demande). L'élève qui arrive sur l'URL `ngrok` saisit ces 4 chiffres sur un grand pavé numérique adapté aux CE1–CE2.
-   - **Zéro friction via QR code Mode Focus** : les liens/QR codes générés dans `WorkshopManagementPanel` peuvent embarquer un jeton court signé (`?atelierToken=...`, validé et échangé contre le cookie de session dès l'ouverture) afin que les tablettes qui scannent un QR code entrent directement dans l'atelier sans retaper le code, tout en bloquant toute personne extérieure visitant l'URL `ngrok` au hasard (RGPD respecté).
-   - **Fonctionnement hors-ligne préservé** : sur le PC de la maîtresse (`localhost` au TBI), aucune vérification Internet ni blocage élève en mode démo/groupe ; toute la cryptographie (HMAC + `crypto.scrypt`) utilise le module standard `node:crypto`.
+1. **Génération de jetons Focus éphémères signés HMAC-SHA256 (`backend/utils/focusToken.js`)** :
+   - Dans le panneau Atelier de `/teacher`, l'enseignant bascule sur « Tablettes Internet (ngrok) » : le backend génère des jetons contenant `{ studentId, activityId, classId, groupId, exp }` signés avec un secret local.
+   - Les URLs générées intègrent l'hôte ngrok (`VITE_NGROK_PUBLIC_URL`) : `https://mon-tunnel.ngrok-free.app/?focusToken=...`.
+   - Zéro friction pour l'élève : l'enseignant pousse l'URL directement sur la tablette via l'outil de gestion de classe (MDM / ENT).
+
+2. **Middleware backend de restriction externe (`backend/middlewares/restrictExternalAccess.js`)** :
+   - Détecte toute requête provenant de ngrok (`ngrok-trace-id`, `x-forwarded-host`).
+   - Seules les requêtes de session focus (`GET /api/focus/session`), d'envoi de résultat concordant (`POST /api/results` avec jeton valide) et les assets statiques sont autorisés.
+   - Toutes les autres routes d'API (`/api/teachers`, `/api/classes`, `/api/students`, `/api/export`, etc.) renvoient `403 Forbidden`.
+
+3. **Garde de routes Frontend (`RestrictedRouteGuard.jsx` & `networkEnvironment.js`)** :
+   - Bloque toute tentative d'ouverture des interfaces `/admin`, `/teacher`, `/results`, `/vocabulary-evaluation` depuis l'extérieur.
+   - Sur `/`, si aucun jeton `focusToken` n'est fourni, affiche un écran d'attente d'atelier sécurisé plutôt que l'annuaire complet des élèves de l'école.
+   - En mode `focusToken`, `StudentView` ne télécharge que les données de l'élève et de l'activité concernés (respect strict du RGPD).
 
 2. **Protection des interfaces de gestion (`/teacher`, `/admin`, `/results`)** :
    - Hasher les mots de passe des enseignants avec `crypto.scryptSync` + sel aléatoire et retirer `password` des réponses `GET /api/teachers`.

@@ -115,12 +115,17 @@ docker compose up -d --build
 - **Frontend** : `http://localhost:3000`
 - **API backend** : `http://localhost:4000`
 
-### Accès HTTPS simple avec ngrok
+### Accès HTTPS sécurisé pour les tablettes (Mode Atelier via ngrok)
 
-1. Mettre l'authtoken dans [.env](.env) :
+L'accès via ngrok est **strictement réservé au Mode Atelier (Focus)** pour les élèves :
+- Les espaces de gestion (`/admin`, `/teacher`, `/results`) et les routes d'administration d'API sont automatiquement bloqués en cas d'accès externe (403 Forbidden).
+- Seules les sessions pourvues d'un jeton signé éphémère (`/?focusToken=...`) généré par l'enseignant peuvent charger une activité et enregistrer un résultat.
+
+1. Renseigner l'authtoken et l'URL ngrok dans [.env](.env) :
 
 ```env
 NGROK_AUTHTOKEN=...
+VITE_NGROK_PUBLIC_URL=https://mon-tunnel.ngrok-free.app
 ```
 
 2. Démarrer le tunnel :
@@ -129,15 +134,9 @@ NGROK_AUTHTOKEN=...
 docker compose --profile ngrok up -d --build
 ```
 
-3. Lire l'URL HTTPS du frontend :
+3. Dans l'interface Enseignant (`/teacher`), section **Atelier**, basculer sur l'onglet **Tablettes Internet (ngrok)** : les URLs signées sont prêtes à être copiées et poussées vers les tablettes.
 
-```powershell
-Invoke-RestMethod http://localhost:4040/api/tunnels | Select-Object -ExpandProperty tunnels | Select-Object -ExpandProperty public_url
-```
-
-4. Ouvrir cette URL sur la tablette.
-
-> Le serveur Vite n'accepte que les hôtes explicitement autorisés dans `frontend/vite.config.mjs`. Si le nom de domaine ngrok change, ajoutez le nouveau nom à `server.allowedHosts`, puis reconstruisez et redémarrez le frontend.
+> Le domaine de `VITE_NGROK_PUBLIC_URL` est automatiquement ajouté aux hôtes autorisés par le serveur Vite.
 
 ### Arrêter l'application
 

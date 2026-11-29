@@ -1,6 +1,7 @@
 
 import React, { Suspense, lazy } from "react";
 import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
+import RestrictedRouteGuard from "./components/RestrictedRouteGuard";
 
 const AdminView = lazy(() => import("./views/AdminView"));
 const TeacherView = lazy(() => import("./views/TeacherView"));
@@ -22,10 +23,38 @@ function App() {
         }
       >
         <Routes>
-          <Route path="/admin" element={<AdminView />} />
-          <Route path="/teacher" element={<TeacherView />} />
-          <Route path="/results" element={<ResultsView />} />
-          <Route path="/vocabulary-evaluation" element={<VocabularyEvaluationPage />} />
+          <Route
+            path="/admin"
+            element={
+              <RestrictedRouteGuard>
+                <AdminView />
+              </RestrictedRouteGuard>
+            }
+          />
+          <Route
+            path="/teacher"
+            element={
+              <RestrictedRouteGuard>
+                <TeacherView />
+              </RestrictedRouteGuard>
+            }
+          />
+          <Route
+            path="/results"
+            element={
+              <RestrictedRouteGuard>
+                <ResultsView />
+              </RestrictedRouteGuard>
+            }
+          />
+          <Route
+            path="/vocabulary-evaluation"
+            element={
+              <RestrictedRouteGuard>
+                <VocabularyEvaluationPage />
+              </RestrictedRouteGuard>
+            }
+          />
           <Route path="/" element={<StudentView />} />
         </Routes>
       </Suspense>

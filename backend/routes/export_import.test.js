@@ -8,7 +8,7 @@ const importRouter = require('./import');
 
 function createTestApp() {
   const app = express();
-  app.use(bodyParser.json({ limit: '10mb' }));
+  app.use(bodyParser.json({ limit: '150mb' }));
   app.use('/api/export', exportRouter);
   app.use('/api/import', importRouter);
   return app;

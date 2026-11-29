@@ -13,6 +13,7 @@ import StudentPanel from "../components/StudentPanel";
 import LeaderboardPanel from "../components/LeaderboardPanel";
 import { DISCIPLINE_CONFIG, FIXED_DISCIPLINES } from "../utils/activityDiscipline";
 import { DEFAULT_GROUP_COLOR, getGroupBadgeStyle } from "../utils/groupColors";
+import { isExternalHost } from "../utils/networkEnvironment";
 
 const DEFAULT_ACTIVITY_CONTENT = {};
 const HEADER_COLLAPSE_DELAY = 5000;
@@ -38,7 +39,14 @@ const StudentView = () => {
   const [isDemoMode, setIsDemoMode] = useState(false);
   const [headerCollapsed, setHeaderCollapsed] = useState(false);
   const [focusedModeError, setFocusedModeError] = useState("");
+  const [focusSession, setFocusSession] = useState(null);
+  const [focusSessionLoading, setFocusSessionLoading] = useState(false);
   const location = useLocation();
+
+  const focusToken = useMemo(
+    () => new URLSearchParams(location.search).get("focusToken")?.trim() || "",
+    [location.search]
+  );
 
   const focusedModeParams = useMemo(() => {
     const searchParams = new URLSearchParams(location.search);
@@ -61,9 +69,12 @@ const StudentView = () => {
     };
   }, [location.search]);
 
-  const isFocusedMode = focusedModeParams.hasAny;
+  const isFocusedMode = Boolean(focusToken) || focusedModeParams.hasAny;
 
-  const selectedActivity = activities.find((a) => String(a.id) === String(selectedActivityId)) || null;
+  const selectedActivity =
+    focusSession?.activity
+    || activities.find((a) => String(a.id) === String(selectedActivityId))
+    || null;
 
   const parsedSelectedActivityContent = useMemo(() => {
     if (!selectedActivity) {
@@ -93,7 +104,8 @@ const StudentView = () => {
   const selectedClass = classes.find((cls) => String(cls.id) === String(selectedClassId)) || null;
   const selectedGroup = groups.find((group) => String(group.id) === String(selectedGroupId)) || null;
   const focusedClassName =
-    selectedClass?.name
+    focusSession?.className
+    || selectedClass?.name
     || classes.find((cls) => String(cls.id) === String(selectedStudent?.class_id))?.name
     || "-";
   const focusedGroup =
@@ -101,11 +113,13 @@ const StudentView = () => {
     || groups.find((group) => String(group.id) === String(selectedStudent?.group_id))
     || null;
   const focusedGroupName =
-    focusedGroup?.name
+    focusSession?.groupName
+    || focusedGroup?.name
     || selectedStudent?.group_name
     || "-";
   const focusedGroupColor =
-    focusedGroup?.color
+    focusSession?.groupColor
+    || focusedGroup?.color
     || selectedStudent?.group_color
     || DEFAULT_GROUP_COLOR;
   const activeActivities = activities.filter((a) => !a.status || a.status === "Active");
@@ -126,10 +140,46 @@ const StudentView = () => {
   }, [activeActivities]);
 
   useEffect(() => {
+    if (focusToken) return;
     loadClassesIntoState(setClasses);
     loadStudentsIntoState(setStudents);
     loadActivitiesIntoState(setActivities);
-  }, []);
+  }, [focusToken]);
+
+  useEffect(() => {
+    if (!focusToken) return;
+
+    setIsDemoMode(false);
+    setHeaderCollapsed(true);
+    setOpenDisciplineDropdown("");
+    setFocusSessionLoading(true);
+    setFocusedModeError("");
+
+    fetch(`${API_URL}/focus/session?token=${encodeURIComponent(focusToken)}`)
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || "Jeton de session Focus invalide ou expiré.");
+        }
+        setFocusSession(data);
+        setSelectedStudent({
+          ...data.student,
+          group_name: data.groupName,
+          group_color: data.groupColor,
+        });
+        setSelectedActivityId(String(data.activity.id));
+        setActivities([data.activity]);
+        setSelectedClassId(String(data.student.class_id));
+        setSelectedGroupId(String(data.student.group_id));
+      })
+      .catch((err) => {
+        setSelectedStudent(null);
+        setFocusedModeError(err.message || "Erreur lors du chargement de la session atelier.");
+      })
+      .finally(() => {
+        setFocusSessionLoading(false);
+      });
+  }, [focusToken]);
 
   useEffect(() => {
     const requestedClassId = new URLSearchParams(location.search).get("selectedClassId");
@@ -152,8 +202,10 @@ const StudentView = () => {
   }, []);
 
   useEffect(() => {
-    if (!isFocusedMode) {
-      setFocusedModeError("");
+    if (!isFocusedMode || focusToken) {
+      if (!isFocusedMode) {
+        setFocusedModeError("");
+      }
       return;
     }
 
@@ -164,6 +216,7 @@ const StudentView = () => {
     setSelectedGroupId(focusedModeParams.groupId);
     setSelectedActivityId(focusedModeParams.activityId);
   }, [
+    focusToken,
     focusedModeParams.activityId,
     focusedModeParams.classId,
     focusedModeParams.groupId,
@@ -171,6 +224,8 @@ const StudentView = () => {
   ]);
 
   useEffect(() => {
+    if (focusToken) return;
+
     if (!selectedClassId) {
       setGroups([]);
       setSelectedGroupId("");
@@ -193,8 +248,10 @@ const StudentView = () => {
   }, [selectedClassId]);
 
   useEffect(() => {
-    if (!isFocusedMode) {
-      setFocusedModeError("");
+    if (!isFocusedMode || focusToken) {
+      if (!isFocusedMode) {
+        setFocusedModeError("");
+      }
       return;
     }
 
@@ -258,6 +315,7 @@ const StudentView = () => {
   }, [
     activities,
     classes,
+    focusToken,
     focusedModeParams.activityId,
     focusedModeParams.classId,
     focusedModeParams.groupId,
@@ -270,23 +328,31 @@ const StudentView = () => {
     students,
   ]);
 
-  const filteredStudents = students.filter((student) => {
-    if (!selectedClassId || String(student.class_id) !== String(selectedClassId)) {
-      return false;
+  const filteredStudents = useMemo(() => {
+    if (focusToken && selectedStudent) {
+      return [selectedStudent];
     }
 
-    if (!selectedGroupId) {
-      return true;
-    }
+    return students.filter((student) => {
+      if (!selectedClassId || String(student.class_id) !== String(selectedClassId)) {
+        return false;
+      }
 
-    return String(student.group_id) === String(selectedGroupId);
-  });
+      if (!selectedGroupId) {
+        return true;
+      }
+
+      return String(student.group_id) === String(selectedGroupId);
+    });
+  }, [focusToken, selectedStudent, students, selectedClassId, selectedGroupId]);
 
   const selectedStudentStillVisible = selectedStudent
     ? filteredStudents.some((student) => String(student.id) === String(selectedStudent.id))
     : false;
 
   useEffect(() => {
+    if (focusToken) return;
+
     if (isDemoMode || !selectedClassId) {
       setSelectedStudent(null);
       return;
@@ -295,7 +361,7 @@ const StudentView = () => {
     if (selectedStudent && !selectedStudentStillVisible) {
       setSelectedStudent(null);
     }
-  }, [isDemoMode, selectedClassId, selectedGroupId, selectedStudent, selectedStudentStillVisible]);
+  }, [focusToken, isDemoMode, selectedClassId, selectedGroupId, selectedStudent, selectedStudentStillVisible]);
 
   const allStudentsCompleted =
     isFocusedMode
@@ -477,6 +543,7 @@ const StudentView = () => {
           game_state: payload.game_state || null,
           game_state_summary: payload.game_state_summary || null,
           screenshot: screenshotBase64,
+          focus_token: focusToken || undefined,
         }),
       });
     } catch (err) {
@@ -557,6 +624,44 @@ const StudentView = () => {
     </svg>
   );
 
+  if (isExternalHost() && !focusToken) {
+    return (
+      <main
+        id="external-focus-required"
+        className="flex min-h-screen items-center justify-center bg-slate-100 p-4"
+      >
+        <div className="max-w-md w-full rounded-2xl bg-white p-6 sm:p-8 shadow-xl border border-slate-200 text-center space-y-4">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-100 text-amber-600 text-2xl font-black">
+            📱
+          </div>
+          <h1 className="text-xl font-extrabold text-slate-800">
+            Mode Atelier - Tablette
+          </h1>
+          <p className="text-sm text-slate-600 leading-relaxed">
+            Cette tablette est connectée via le tunnel atelier. Aucun exercice ciblé n'a été spécifié.
+          </p>
+          <p className="text-xs text-slate-500">
+            Veuillez ouvrir le lien d'activité complet transmis par votre enseignant.
+          </p>
+        </div>
+      </main>
+    );
+  }
+
+  if (focusSessionLoading) {
+    return (
+      <main
+        id="focus-session-loading"
+        className="flex min-h-screen items-center justify-center bg-slate-50 p-4"
+      >
+        <div className="flex flex-col items-center gap-3 text-slate-600 font-semibold">
+          <div className="h-10 w-10 animate-spin rounded-full border-4 border-indigo-600 border-t-transparent" />
+          <span>Chargement de votre activité...</span>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <div id="student-view-root" style={{ "--view-background-icon": `url(${VIEW_BACKGROUND_ICON})` }} className="min-h-screen animate-in fade-in duration-700 px-1 pt-2 pb-0 flex flex-col" onContextMenu={(e) => e.preventDefault()}>
       <div className="flex w-full flex-1 flex-col items-center">
@@ -614,135 +719,135 @@ const StudentView = () => {
 
             {/* Title Block */}
             <div className="flex items-center gap-3 self-start lg:self-auto min-w-0 w-full lg:w-auto">
-                <div id="student-title-block" className="flex flex-col min-w-0 items-start justify-center my-auto">
-                  <h1 id="student-view-title" className="text-sm sm:text-base font-extrabold text-slate-800 tracking-tight m-0 p-0 inline-flex items-center leading-tight text-left">
-                    Espace Élève
-                  </h1>
-                  <span id="student-active-activity-label" className="text-[10px] sm:text-xs text-slate-500 font-semibold truncate leading-tight text-left">
-                    {selectedActivity?.title || "Choisir une activité"}
-                  </span>
+              <div id="student-title-block" className="flex flex-col min-w-0 items-start justify-center my-auto">
+                <h1 id="student-view-title" className="text-sm sm:text-base font-extrabold text-slate-800 tracking-tight m-0 p-0 inline-flex items-center leading-tight text-left">
+                  Espace Élève
+                </h1>
+                <span id="student-active-activity-label" className="text-[10px] sm:text-xs text-slate-500 font-semibold truncate leading-tight text-left">
+                  {selectedActivity?.title || "Choisir une activité"}
+                </span>
+              </div>
+            </div>
+
+            <div id="student-controls" className="flex flex-wrap lg:flex-nowrap items-center gap-2 w-full lg:w-auto justify-end">
+              {/* Groupe Classe/Groupe */}
+              <div id="student-grouping-controls" className="flex gap-2 flex-1 sm:flex-initial">
+                <div className="relative group flex-1 sm:w-32">
+                  <select
+                    id="student-class-selector"
+                    value={selectedClassId}
+                    onChange={(e) => {
+                      setSelectedClassId(e.target.value);
+                      setSelectedGroupId("");
+                    }}
+                    className="w-full border border-slate-200 bg-white/60 backdrop-blur-xs rounded-lg px-2 py-1.5 text-xs font-semibold focus:ring-2 focus:ring-indigo-400 appearance-none cursor-pointer"
+                  >
+                    <option value="">Classe</option>
+                    {classes.map((cls) => (
+                      <option key={cls.id} value={cls.id}>{cls.name}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="relative group flex-1 sm:w-28">
+                  <select
+                    id="student-group-selector"
+                    value={selectedGroupId}
+                    onChange={(e) => setSelectedGroupId(e.target.value)}
+                    disabled={!selectedClassId || loadingGroups}
+                    className="w-full border border-slate-200 bg-white/60 backdrop-blur-xs rounded-lg px-2 py-1.5 text-xs font-semibold focus:ring-2 focus:ring-indigo-400 appearance-none cursor-pointer disabled:opacity-50"
+                  >
+                    <option value="">Groupes</option>
+                    {groups.map((group) => (
+                      <option key={group.id} value={group.id}>{group.name}</option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
-              <div id="student-controls" className="flex flex-wrap lg:flex-nowrap items-center gap-2 w-full lg:w-auto justify-end">
-                {/* Groupe Classe/Groupe */}
-                <div id="student-grouping-controls" className="flex gap-2 flex-1 sm:flex-initial">
-                  <div className="relative group flex-1 sm:w-32">
-                    <select
-                      id="student-class-selector"
-                      value={selectedClassId}
-                      onChange={(e) => {
-                        setSelectedClassId(e.target.value);
-                        setSelectedGroupId("");
-                      }}
-                      className="w-full border border-slate-200 bg-white/60 backdrop-blur-xs rounded-lg px-2 py-1.5 text-xs font-semibold focus:ring-2 focus:ring-indigo-400 appearance-none cursor-pointer"
-                    >
-                      <option value="">Classe</option>
-                      {classes.map((cls) => (
-                        <option key={cls.id} value={cls.id}>{cls.name}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="relative group flex-1 sm:w-28">
-                    <select
-                      id="student-group-selector"
-                      value={selectedGroupId}
-                      onChange={(e) => setSelectedGroupId(e.target.value)}
-                      disabled={!selectedClassId || loadingGroups}
-                      className="w-full border border-slate-200 bg-white/60 backdrop-blur-xs rounded-lg px-2 py-1.5 text-xs font-semibold focus:ring-2 focus:ring-indigo-400 appearance-none cursor-pointer disabled:opacity-50"
-                    >
-                      <option value="">Groupes</option>
-                      {groups.map((group) => (
-                        <option key={group.id} value={group.id}>{group.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                {/* Groupe Discipline/Activité – menus déroulants par discipline */}
-                <div id="student-activity-controls" ref={disciplineDropdownRef} className="flex gap-1 flex-wrap justify-end flex-1 sm:flex-initial">
-                  {[...FIXED_DISCIPLINES, ...(hasAutreActivities ? ["Autres"] : [])].map((disc) => {
-                    const cfg = DISCIPLINE_CONFIG[disc];
-                    const discActivities = activitiesByDiscipline[disc] || [];
-                    const isOpen = openDisciplineDropdown === disc;
-                    const hasSelectedInDisc = discActivities.some((a) => String(a.id) === String(selectedActivityId));
-                    return (
-                      <div key={disc} className="relative">
-                        <button
-                          id={`student-discipline-btn-${disc.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "-")}`}
-                          type="button"
-                          onClick={() => setOpenDisciplineDropdown(isOpen ? "" : disc)}
-                          className={`px-2 py-1 rounded-lg text-xs font-bold border transition-all shrink-0 flex items-center gap-1 ${hasSelectedInDisc || isOpen ? cfg.active : cfg.inactive
-                            }`}
-                        >
-                          {disc}
-                          {hasSelectedInDisc && !isOpen && (
-                            <span className="w-1.5 h-1.5 rounded-full bg-current opacity-80 shrink-0" />
-                          )}
-                          <svg className={`w-2.5 h-2.5 shrink-0 transition-transform ${isOpen ? "rotate-180" : ""}`} viewBox="0 0 10 6" fill="none" stroke="currentColor" strokeWidth="2"><path d="M1 1l4 4 4-4" /></svg>
-                        </button>
-                        {isOpen && (
-                          <div
-                            id={`student-discipline-dropdown-${disc.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "-")}`}
-                            className={`absolute right-0 top-full mt-1.5 z-200 rounded-xl shadow-xl min-w-[250px] ${MAX_ACTIVITY_LIST_HEIGHT} overflow-y-auto py-1 ${cfg.dropdown}`}
-                          >
-                            {discActivities.length === 0 ? (
-                              <p className="px-3 py-2 text-xs text-slate-400 italic">Aucune activité</p>
-                            ) : (
-                              discActivities.map((activity) => (
-                                <button
-                                  key={activity.id}
-                                  id={`student-activity-item-${activity.id}`}
-                                  type="button"
-                                  onClick={() => {
-                                    setSelectedActivityId(String(activity.id));
-                                    setOpenDisciplineDropdown("");
-                                  }}
-                                  className={`w-full text-left px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${String(activity.id) === String(selectedActivityId)
-                                    ? cfg.itemSelected
-                                    : cfg.item
-                                    }`}
-                                >
-                                  {activity.title}
-                                </button>
-                              ))
-                            )}
-                          </div>
+              {/* Groupe Discipline/Activité – menus déroulants par discipline */}
+              <div id="student-activity-controls" ref={disciplineDropdownRef} className="flex gap-1 flex-wrap justify-end flex-1 sm:flex-initial">
+                {[...FIXED_DISCIPLINES, ...(hasAutreActivities ? ["Autres"] : [])].map((disc) => {
+                  const cfg = DISCIPLINE_CONFIG[disc];
+                  const discActivities = activitiesByDiscipline[disc] || [];
+                  const isOpen = openDisciplineDropdown === disc;
+                  const hasSelectedInDisc = discActivities.some((a) => String(a.id) === String(selectedActivityId));
+                  return (
+                    <div key={disc} className="relative">
+                      <button
+                        id={`student-discipline-btn-${disc.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "-")}`}
+                        type="button"
+                        onClick={() => setOpenDisciplineDropdown(isOpen ? "" : disc)}
+                        className={`px-2 py-1 rounded-lg text-xs font-bold border transition-all shrink-0 flex items-center gap-1 ${hasSelectedInDisc || isOpen ? cfg.active : cfg.inactive
+                          }`}
+                      >
+                        {disc}
+                        {hasSelectedInDisc && !isOpen && (
+                          <span className="w-1.5 h-1.5 rounded-full bg-current opacity-80 shrink-0" />
                         )}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Mode Démo Toggle */}
-                <button
-                  id="student-demo-mode-toggle"
-                  type="button"
-                  onClick={() => setIsDemoMode(!isDemoMode)}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all shrink-0 ${isDemoMode
-                    ? "bg-amber-100 text-amber-700 border border-amber-200 shadow-xs"
-                    : "bg-white/60 text-slate-600 border border-slate-200 hover:bg-white"
-                    }`}
-                >
-                  <div className={`w-1.5 h-1.5 rounded-full ${isDemoMode ? "bg-amber-500 animate-pulse" : "bg-slate-300"}`}></div>
-                  Mode Démo
-                </button>
-
-                {/* Logo Button */}
-                <button
-                  id="student-logo"
-                  type="button"
-                  onClick={() => setHeaderCollapsed(true)}
-                  title="Masquer les contrôles"
-                  className={`h-8 w-8 rounded-xl flex items-center justify-center text-white shadow-md shrink-0 transition-colors cursor-pointer ${isDemoMode
-                    ? "bg-orange-500 shadow-orange-200 hover:bg-orange-600"
-                    : "bg-indigo-600 shadow-indigo-200 hover:bg-indigo-700"
-                    }`}
-                >
-                  <StudentIcon />
-                </button>
+                        <svg className={`w-2.5 h-2.5 shrink-0 transition-transform ${isOpen ? "rotate-180" : ""}`} viewBox="0 0 10 6" fill="none" stroke="currentColor" strokeWidth="2"><path d="M1 1l4 4 4-4" /></svg>
+                      </button>
+                      {isOpen && (
+                        <div
+                          id={`student-discipline-dropdown-${disc.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "-")}`}
+                          className={`absolute right-0 top-full mt-1.5 z-200 rounded-xl shadow-xl min-w-[250px] ${MAX_ACTIVITY_LIST_HEIGHT} overflow-y-auto py-1 ${cfg.dropdown}`}
+                        >
+                          {discActivities.length === 0 ? (
+                            <p className="px-3 py-2 text-xs text-slate-400 italic">Aucune activité</p>
+                          ) : (
+                            discActivities.map((activity) => (
+                              <button
+                                key={activity.id}
+                                id={`student-activity-item-${activity.id}`}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedActivityId(String(activity.id));
+                                  setOpenDisciplineDropdown("");
+                                }}
+                                className={`w-full text-left px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${String(activity.id) === String(selectedActivityId)
+                                  ? cfg.itemSelected
+                                  : cfg.item
+                                  }`}
+                              >
+                                {activity.title}
+                              </button>
+                            ))
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
+
+              {/* Mode Démo Toggle */}
+              <button
+                id="student-demo-mode-toggle"
+                type="button"
+                onClick={() => setIsDemoMode(!isDemoMode)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all shrink-0 ${isDemoMode
+                  ? "bg-amber-100 text-amber-700 border border-amber-200 shadow-xs"
+                  : "bg-white/60 text-slate-600 border border-slate-200 hover:bg-white"
+                  }`}
+              >
+                <div className={`w-1.5 h-1.5 rounded-full ${isDemoMode ? "bg-amber-500 animate-pulse" : "bg-slate-300"}`}></div>
+                Mode Démo
+              </button>
+
+              {/* Logo Button */}
+              <button
+                id="student-logo"
+                type="button"
+                onClick={() => setHeaderCollapsed(true)}
+                title="Masquer les contrôles"
+                className={`h-8 w-8 rounded-xl flex items-center justify-center text-white shadow-md shrink-0 transition-colors cursor-pointer ${isDemoMode
+                  ? "bg-orange-500 shadow-orange-200 hover:bg-orange-600"
+                  : "bg-indigo-600 shadow-indigo-200 hover:bg-indigo-700"
+                  }`}
+              >
+                <StudentIcon />
+              </button>
+            </div>
           </header>
         ))}
 

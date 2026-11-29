@@ -105,5 +105,25 @@ describe("WorkshopManagementPanel", () => {
 
     expect(html).toContain("Aucun élève trouvé dans les groupes de cette classe.");
   });
+
+  it("affiche la bascule de mode réseau (local / ngrok)", () => {
+    const html = renderToStaticMarkup(
+      <WorkshopManagementPanel
+        selectedClass={dummyClass}
+        groups={dummyGroups}
+        activities={dummyActivities}
+        selectedGroupId=""
+        selectedActivityId=""
+        onSelectGroupId={() => {}}
+        onSelectActivityId={() => {}}
+      />
+    );
+
+    expect(html).toContain('id="workshop-management-mode-toggle"');
+    expect(html).toContain('id="workshop-mode-local-button"');
+    expect(html).toContain('id="workshop-mode-ngrok-button"');
+    expect(html).toContain("Réseau local (TBI / Wi-Fi)");
+    expect(html).toContain("Tablettes Internet (ngrok)");
+  });
 });
 

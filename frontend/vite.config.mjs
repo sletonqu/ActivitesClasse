@@ -14,9 +14,26 @@ export default defineConfig(({ mode = "development" }) => {
   };
 
   const rawAllowedHosts = env.VITE_ALLOWED_HOSTS;
-  const allowedHosts = rawAllowedHosts
-    ? rawAllowedHosts.split(",").map((h) => h.trim()).filter(Boolean)
-    : undefined;
+  const hostsSet = new Set(
+    rawAllowedHosts
+      ? rawAllowedHosts.split(",").map((h) => h.trim()).filter(Boolean)
+      : []
+  );
+
+  if (env.VITE_NGROK_PUBLIC_URL) {
+    try {
+      const rawUrl = env.VITE_NGROK_PUBLIC_URL.trim();
+      const withProto = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+      const publicUrl = new URL(withProto);
+      if (publicUrl.hostname) {
+        hostsSet.add(publicUrl.hostname);
+      }
+    } catch {
+      // Ignorer si l'URL est invalide
+    }
+  }
+
+  const allowedHosts = hostsSet.size > 0 ? Array.from(hostsSet) : undefined;
 
   return {
     plugins: [react()],

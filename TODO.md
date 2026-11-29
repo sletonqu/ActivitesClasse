@@ -64,5 +64,5 @@ bouton 'pause' / 'continue'
 - **Parcours / Séquences d'ateliers** : enchaîner 2 à 3 activités ciblées derrière un même QR code / lien Focus pour éviter les manipulations sur tablette entre deux exercices.
 - **Progression participative en atelier & Classement alternatif** : garder le classement actuel (`LeaderboardPanel`), tout en ajoutant un mode **objectif collectif d'atelier** (jauge participative de classe/groupe) et un mode **progression personnelle** (comparaison avec ses propres essais précédents).
 - **Séparation « Outils de classe » (TNI)** : isoler tableau blanc, sonomètre et future *Copie cachée* dans un tiroir outils dédié, enrichi d'un minuteur visuel et d'un tirage au sort d'élèves.
-- **Protection par code PIN tournant (accès externe `ngrok`) + authentification Enseignant/Admin** : protéger les données d'élèves et les routes d'administration sans gêner le fonctionnement local hors-ligne au TBI.
+- **[FAIT] Sécurisation de l'accès réseau hybride (TBI local + Mode Focus tablettes via ngrok)** : isolation stricte des accès externes par middleware backend (seules les sessions Focus pourvues d'un jeton signé HMAC sont autorisées, blocage 403 des routes admin/teacher/results et du mode libre), garde de navigation frontend (`RestrictedRouteGuard`), et bascule Réseau Local / Tablettes Internet dans le panneau Atelier (`WorkshopManagementPanel`).
 

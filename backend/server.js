@@ -9,7 +9,11 @@ const PORT = process.env.PORT || 4000;
 
 // Middlewares
 app.use(cors());
-app.use(bodyParser.json({ limit: '50mb' })); // Increased limit to allow base64 images and full sequence exports/imports
+app.use(bodyParser.json({ limit: '100mb' })); // Increased limit to allow base64 images and full sequence exports/imports
+
+// Restriction d'accès externe (ngrok) : seul le mode Focus est autorisé depuis l'extérieur
+const { restrictExternalAccess } = require('./middlewares/restrictExternalAccess');
+app.use(restrictExternalAccess);
 
 // Servir statiquement les captures d'écran et les images de vocabulaire
 const path = require('path');
@@ -29,6 +33,7 @@ app.use('/api/words', require('./routes/words'));
 app.use('/api/vocabulary', require('./routes/vocabulary'));
 app.use('/api/ai', require('./routes/ai'));
 app.use('/api/results', require('./routes/results'));
+app.use('/api/focus', require('./routes/focus'));
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/import', require('./routes/import'));
 app.use('/api/export', require('./routes/export'));

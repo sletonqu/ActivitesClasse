@@ -21,6 +21,8 @@ services:
       - MISTRAL_API_KEY=${MISTRAL_API_KEY}
       - MISTRAL_MODEL=${MISTRAL_MODEL:-mistral-medium-latest}
       - AI_LOCAL_TOKEN_CORRECTION=false
+      - FOCUS_TOKEN_SECRET=${FOCUS_TOKEN_SECRET:-}
+      - VITE_NGROK_PUBLIC_URL=${VITE_NGROK_PUBLIC_URL:-}
       # Optional for host-side automation from the admin panel:
       # - HOST_UPDATER_URL=http://host.docker.internal:8765/update
       # - UPDATER_TOKEN=your_secure_token
@@ -39,6 +41,7 @@ services:
       - VITE_MYSCRIPT_HMAC_KEY=${REACT_APP_MYSCRIPT_HMAC_KEY}
       - VITE_MYSCRIPT_DIGITS_SK_PATH=${REACT_APP_MYSCRIPT_DIGITS_SK_PATH:-}
       - VITE_ALLOWED_HOSTS=${VITE_ALLOWED_HOSTS:-}
+      - VITE_NGROK_PUBLIC_URL=${VITE_NGROK_PUBLIC_URL:-}
     depends_on:
       - backend
 
