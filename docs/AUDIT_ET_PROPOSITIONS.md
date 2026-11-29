@@ -1,8 +1,8 @@
 # Audit technique & Feuille de route — *ActivitesClasse*
 
-*Dernière mise à jour : 11 novembre 2026 — intégrant les arbitrages validés pour le cycle CE1–CE2, l'usage hybride TBI local / tablettes via ngrok et la priorité donnée à la stabilisation avant toute mise en production.*
+*Dernière mise à jour : 29 novembre 2026 — intégrant les arbitrages validés pour le cycle CE1–CE2, l'usage hybride TBI local / tablettes via ngrok, la standardisation visuelle et ergonomique des activités sur TBI (1024x768) et la priorité donnée à la stabilisation avant toute mise en production.*
 
-Cet audit s'appuie sur l'inspection du code source (backend Express/SQLite, frontend React/Vite/Tailwind, configuration Docker et documentation) et sur l'exécution complète des suites de tests (`29/29` tests backend via `node --test`, `157/157` tests frontend sur `17` fichiers via `vitest run`).
+Cet audit s'appuie sur l'inspection du code source (backend Express/SQLite, frontend React/Vite/Tailwind, configuration Docker et documentation) et sur l'exécution complète des suites de tests (`29/29` tests backend via `node --test`, `180/180` tests frontend sur `20` fichiers via `vitest run`).
 
 ---
 
@@ -26,7 +26,7 @@ Cet audit s'appuie sur l'inspection du code source (backend Express/SQLite, fron
 | **P0** | Sécurité & Exposition `ngrok` | Mots de passe en clair, zéro middleware d'auth, `StudentView` écrit via `PUT /api/activities/:id` ([App.jsx](../frontend/src/App.jsx#L23-L28), [teachers.js](../backend/routes/teachers.js#L9-L57), [StudentView.jsx](../frontend/src/views/StudentView.jsx#L487-L534)) | Hasher les mots de passe (`scrypt`), protéger `/teacher`, `/admin`, `/results` et les routes mutantes, et ajouter un verrouillage PIN tournant pour les accès externes `ngrok`. |
 | **P1** | Bugs métier & Intégrité | **[RÉSOLU]** Regex double-échappée dans l'enrichissement verbes ([ai.js](../backend/routes/ai.js#L2130)) ; index unique global `(name, firstname)` ([init_db.sql](../backend/init_db.sql#L37-L38)), cascades côté client + `screenshots/` orphelins | Corrigé `/\bverbe\b/` ; scoper l'unicité élève à `(class_id, name, firstname)`, déplacer les cascades en SQLite transactionnel et supprimer les fichiers disque associés. |
 | **P1** | Perf & Maintenabilité | [activityManagement.js](../frontend/src/utils/activityManagement.js#L1-L23) importe statiquement les 22 activités (dont `fabric`) et annule le lazy-loading sur `/teacher` et `/admin` ; monolithes [ai.js](../backend/routes/ai.js) (2 478 l.), [InteractiveWhiteboardActivity.jsx](../frontend/src/activities/InteractiveWhiteboardActivity.jsx) (3 198 l.), [TeacherView.jsx](../frontend/src/views/TeacherView.jsx) (1 257 l.), [AdminView.jsx](../frontend/src/views/AdminView.jsx) (1 106 l.) | Extraire les `default*ActivityContent` hors des composants React, factoriser les vues et découper `ai.js` et le tableau blanc. |
-| **P2** | Qualité & Tests | Vitest en `environment: "node"` ([vite.config.mjs](../frontend/vite.config.mjs#L31-L34)), `isFocusedMode` géré dans 2 activités sur 22 + contournement CSS ([StudentView.jsx](../frontend/src/views/StudentView.jsx#L770), [index.css](../frontend/src/index.css#L286-L288)) | Ajouter un hook commun `useActivityLifecycle`, tester les interactions DOM avec `jsdom` + `@testing-library/react` et aligner la documentation. |
+| **P2** | Qualité, Ergonomie & Tests | **[RÉSOLU]** Ergonomie TBI 1024x768, fusion Hero/Status, uniformisation des IDs `*-status` et composant standardisé `ActivityFeedbackMessage` ; Vitest en `environment: "node"` ([vite.config.mjs](../frontend/vite.config.mjs#L31-L34)), `isFocusedMode` géré dans 2 activités sur 22 + contournement CSS ([StudentView.jsx](../frontend/src/views/StudentView.jsx#L770), [index.css](../frontend/src/index.css#L322-L324)) | Conteneur 100% hauteur sans scroll sur TBI, fusion Hero/Status (`gap: 0`), 100% des jauges harmonisées en `*-status`, création de `ActivityFeedbackMessage` au-dessus des actions, calage des actions (`mt-auto !important`) et règles CSS globales d'espacement (`mt-2 = 8px`) ; 180 tests frontend passants. Reste à ajouter le hook commun `useActivityLifecycle` et les tests d'interactions DOM avec `jsdom` + `@testing-library/react`. |
 
 ---
 
@@ -57,6 +57,16 @@ Cet audit s'appuie sur l'inspection du code source (backend Express/SQLite, fron
      - Suppression de la route en doublon `router.get("/", ...)` dans [backend/routes/teachers.js](../backend/routes/teachers.js).
      - Réorganisation de l'ordre de routage dans [backend/routes/ai.js](../backend/routes/ai.js) : les routes statiques (`/generated-sentences/practice`, `/generated-sentences/next`, `/generated-sentences/export` et `DELETE /generated-sentences`) sont désormais déclarées avant les routes paramétrées dynamiques `/:id`. Les rustines manuelles `!/^\d+$/.test(id)` appelant `next()` ont été nettoyées.
      - Dans [frontend/vite.config.mjs](../frontend/vite.config.mjs), l'hôte unique ngrok en dur a été remplacé par la lecture stricte de la variable d'environnement `VITE_ALLOWED_HOSTS` (sans fallback en son absence), documenté dans [.env.example](../.env.example).
+
+6. **[RÉSOLU] Ergonomie TBI 1024x768, rupture visuelle Hero/Status et dispersion du feedback (P2)**
+   - Corrigé :
+     - **Hauteur plein écran sans scroll** : Lorsque le bandeau élève est replié, `#student-view-main-layout`, `#student-view-activity-panel` et `#activity-container` exploitent 100% de la hauteur disponible. Suppression des contraintes artificielles de largeur (`max-w-4xl` $\rightarrow$ `max-w-full`).
+     - **Fusion intégrée Hero + Status** : Espacement réduit à `0px` entre le Hero (`*-hero`) et la jauge (`*-status`) avec bords droits raccords et suppression de la bordure inférieure du Hero. Rétablissement automatique des arrondis et bordures dès que le Status disparaît (fin de tour/score ou activité sans jauge).
+     - **Uniformisation des identifiants** : Remplacement systématique de `*-status-panel` par `*-status` sur les 17 activités qui utilisaient l'ancienne appellation (100% de parité sur les 23 activités).
+     - **Composant standardisé de feedback** : Création de [ActivityFeedbackMessage.jsx](../frontend/src/components/ActivityFeedbackMessage.jsx) et de sa suite de tests [ActivityFeedbackMessage.test.jsx](../frontend/src/components/ActivityFeedbackMessage.test.jsx). Repositionnement systématique du message entre le contenu manipulable et la barre d'actions (au lieu de s'intercaler sous le Status).
+     - **Espacement uniforme global** : Verrouillage de `margin: 0 !important` sur Status pour ne jamais pousser d'espace parasite vers le bas, et application globale d'un espacement standardisé `mt-2 = 8px` après le bloc Hero/Status via [index.css](../frontend/src/index.css).
+     - **Ancrage des actions au bas de l'écran** : Verrouillage systématique de `[id$="-actions"]` avec `mt-auto !important`.
+     - **Pérennité des standards** : Formalisation complète du gabarit à 6 blocs dans [AGENTS.md](../AGENTS.md) et dans le skill [.agents/skills/creation-activite/SKILL.md](../.agents/skills/creation-activite/SKILL.md). Couvert par 180 tests frontend validés.
 
 ---
 
@@ -134,8 +144,8 @@ flowchart TD
 ### 5. Tests, Documentation & Environnement Docker
 
 - **Tests backend** (`29/29` passants) : couvrent uniquement `ai.js`, `groups.js` et `sqliteDatabase.js`. À compléter prioritairement par des tests sur `export.js` / `import.js` (round-trip CSV), `students.js`, `results.js` (suppression fichiers) et future couche auth/PIN.
-- **Tests frontend** (`157/157` passants sur `17` fichiers) : Vitest tourne en `environment: "node"` ([vite.config.mjs](../frontend/vite.config.mjs#L33)) ; seuls 6 composants d'activité sur 22 et aucune des vues `TeacherView`/`AdminView` ne sont testés. L'ajout ciblé de `jsdom` + `@testing-library/react` permettra de tester les vrais scénarios de clic, pavé numérique et Mode Focus.
-- **Documentation** : synchroniser le `README.md` racine (19 activités mentionnées contre 22 enregistrées dans `ActivityContainer.jsx`).
+- **Tests frontend** (`180/180` passants sur `20` fichiers) : Vitest tourne en `environment: "node"` ([vite.config.mjs](../frontend/vite.config.mjs#L33)) ; la suite a été enrichie de tests pour `ActivityFeedbackMessage`, `ActivitySummaryCard`, etc. L'ajout ciblé de `jsdom` + `@testing-library/react` permettra de tester les vrais scénarios de clic, pavé numérique et Mode Focus.
+- **Documentation** : synchroniser le `README.md` racine (19 activités mentionnées contre 23 enregistrées dans `ActivityContainer.jsx`).
 - **Docker** : conformément à la décision prise, [frontend/Dockerfile](../frontend/Dockerfile#L10) (`CMD ["npm", "start"]`) reste en mode développement tant que la base n'est pas stabilisée.
 
 ---
@@ -176,9 +186,10 @@ Toutes les propositions détaillées (notamment celles exploitant `WhiteboardRul
 
 ## Plan d'action recommandé par vagues
 
-1. **Vague 1 — Correctifs bloquants & Sécurité (immédiat)** :
-   - Réparer l'export/import CSV global (`export.js` / `import.js`) + tests ;
-   - Corriger la regex `/\bverbe\b/` (`ai.js:2124`), scoper l'index élève à la classe, passer les cascades + suppression `screenshots/` en SQLite côté backend ;
+1. **Vague 1 — Correctifs bloquants, Standardisation UI & Sécurité** :
+   - **[RÉSOLU]** Réparer l'export/import CSV global (`export.js` / `import.js`) + tests ;
+   - **[RÉSOLU]** Corriger la regex `/\bverbe\b/` (`ai.js:2124`), scoper l'index élève à la classe, passer les cascades + suppression `screenshots/` en SQLite côté backend ;
+   - **[RÉSOLU]** Ergonomie TBI 1024x768 (plein écran sans scroll), fusion Hero/Status (`gap: 0px`), uniformisation des identifiants `*-status`, création de `ActivityFeedbackMessage` au-dessus des actions, et marges globales `mt-2 = 8px` ;
    - Hasher les mots de passe (`scrypt`), sécuriser `/teacher`, `/admin`, `/results` et mettre en place le **code PIN tournant / jeton QR Focus** pour les accès externes `ngrok` (tout en préservant l'accès local TBI sans Internet).
 2. **Vague 2 — Assainissement structurel** :
    - Extraire les `defaultContent` hors des composants React ([activityManagement.js](../frontend/src/utils/activityManagement.js)) pour restaurer le code-splitting ;
