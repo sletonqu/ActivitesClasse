@@ -283,6 +283,7 @@ body {
   flex: 1 1 0% !important;
   min-height: 100% !important;
   width: 100% !important;
+  row-gap: 0 !important;
 }
 
 /* Caler systématiquement toute barre d'actions d'activité en bas de l'écran */

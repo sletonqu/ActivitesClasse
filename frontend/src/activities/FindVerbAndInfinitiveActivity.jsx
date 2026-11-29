@@ -695,7 +695,7 @@ const FindVerbAndInfinitiveActivity = ({
   return (
     <div
       id="find-verb-infinitive-activity"
-      className="mx-auto flex w-full max-w-4xl flex-col gap-4 p-2 sm:gap-6 sm:p-4"
+      className="mx-auto flex w-full max-w-4xl flex-col space-y-4 p-2 sm:space-y-6 sm:p-4"
     >
       <ActivityHero
         idPrefix="find-verb-infinitive"

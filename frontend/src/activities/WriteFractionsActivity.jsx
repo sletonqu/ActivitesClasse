@@ -507,7 +507,7 @@ const WriteFractionsActivity = ({
   return (
     <div
       id="write-fractions-activity-root"
-      className="mx-auto flex w-full max-w-5xl flex-col gap-2 p-1.5 sm:gap-2.5 sm:p-2.5"
+      className="mx-auto flex w-full max-w-5xl flex-col space-y-2 p-1.5 sm:space-y-2.5 sm:p-2.5"
     >
       {/* 1. Titre, consigne, badges et niveaux intégrés dans ActivityHero */}
       <ActivityHero
@@ -547,14 +547,12 @@ const WriteFractionsActivity = ({
 
       {/* 2. Barre de progression */}
       {!submitted && (
-        <div className="-mb-1.5 sm:-mb-2">
-          <ActivityStatus
-            id="write-fractions-status"
-            progressBarId="write-fractions-progress-bar"
-            progressPercent={progressPercent}
-            label="Progression de l'exercice"
-          />
-        </div>
+        <ActivityStatus
+          id="write-fractions-status"
+          progressBarId="write-fractions-progress-bar"
+          progressPercent={progressPercent}
+          label="Progression de l'exercice"
+        />
       )}
 
       {/* 3. Grille de cartes (façon exercice 1 de la fiche) */}
