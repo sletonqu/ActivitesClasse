@@ -1,7 +1,9 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import WorkshopManagementPanel from "./WorkshopManagementPanel";
+import WorkshopManagementPanel, {
+  computeWorkshopGroupStudents,
+} from "./WorkshopManagementPanel";
 
 describe("WorkshopManagementPanel", () => {
   const dummyClass = { id: 1, name: "Classe CP" };
@@ -128,6 +130,35 @@ describe("WorkshopManagementPanel", () => {
     expect(html).toContain("Tablettes Internet (ngrok)");
     // Le bouton ngrok possède la classe active bg-white text-indigo-700
     expect(html).toMatch(/id="workshop-mode-ngrok-button"[^>]*bg-white text-indigo-700/);
+  });
+
+  it("fonctionne en mode autonome à partir de students, groups et activities et trie les élèves par groupe puis prénom", () => {
+    const unsortedStudents = [
+      { id: 3, firstname: "Zoé", name: "Bernard", group_id: 10, group_name: "Groupe Bleu" },
+      { id: 2, firstname: "Bob", name: "Martin", group_id: 20, group_name: "Groupe Rouge" },
+      { id: 1, firstname: "Alice", name: "Dupont", group_id: 10, group_name: "Groupe Bleu" },
+      { id: 4, firstname: "SansGroupe", name: "Test", group_id: null },
+    ];
+
+    const sortedAll = computeWorkshopGroupStudents(unsortedStudents, dummyGroups, "ALL");
+    expect(sortedAll.map((s) => s.id)).toEqual([1, 3, 2]);
+
+    const html = renderToStaticMarkup(
+      <WorkshopManagementPanel
+        selectedClass={dummyClass}
+        students={unsortedStudents}
+        groups={dummyGroups}
+        activities={dummyActivities}
+        initialGroupId="10"
+        initialActivityId="100"
+        defaultNetworkMode="local"
+      />
+    );
+
+    expect(html).toContain("Groupe Bleu - Conjugaison");
+    expect(html).toContain("Alice Dupont");
+    expect(html).toContain("Zoé Bernard");
+    expect(html).not.toContain("Bob Martin");
   });
 });
 

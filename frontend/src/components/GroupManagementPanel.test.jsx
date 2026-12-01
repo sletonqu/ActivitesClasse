@@ -3,20 +3,24 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import GroupManagementPanel from "./GroupManagementPanel";
 
-describe("GroupManagementPanel - Gestion des couleurs", () => {
+describe("GroupManagementPanel - Gestion des couleurs et affectations", () => {
   const dummyGroup = { id: 1, name: "Groupe Alpha", color: "#3b82f6", student_count: 2 };
   const dummyGroups = [
     dummyGroup,
     { id: 2, name: "Groupe Bêta", color: "#10b981", student_count: 1 },
+  ];
+  const dummyStudents = [
+    { id: 10, firstname: "Alice", name: "Dupont", group_id: 1 },
+    { id: 11, firstname: "Léo", name: "Martin", group_id: null },
   ];
 
   it("affiche la pastille de couleur sur les lignes de groupe de la liste", () => {
     const html = renderToStaticMarkup(
       <GroupManagementPanel
         groups={dummyGroups}
+        students={dummyStudents}
         selectedClassId="1"
-        showGroupsList={true}
-        onSelectGroup={() => {}}
+        initialShowList={true}
       />
     );
 
@@ -26,16 +30,14 @@ describe("GroupManagementPanel - Gestion des couleurs", () => {
     expect(html).toContain("background-color:#10b981");
   });
 
-  it("affiche la section couleur et le bouton de palette dans groups-panel-students-section", () => {
+  it("affiche la section couleur, le bouton de palette et dérive élèves du groupe / disponibles", () => {
     const html = renderToStaticMarkup(
       <GroupManagementPanel
         groups={dummyGroups}
+        students={dummyStudents}
         selectedClassId="1"
-        selectedGroupId="1"
-        selectedGroup={dummyGroup}
-        showGroupsList={true}
-        groupStudents={[]}
-        availableStudents={[]}
+        initialShowList={true}
+        initialSelectedGroupId="1"
       />
     );
 
@@ -46,6 +48,9 @@ describe("GroupManagementPanel - Gestion des couleurs", () => {
     expect(html).toContain('id="groups-panel-current-color-label"');
     expect(html).toContain("#3b82f6");
     expect(html).toContain('id="groups-panel-selected-group-badge"');
+    expect(html).toContain('id="group-student-row-10"');
+    expect(html).toContain("Alice Dupont");
+    expect(html).toContain("Léo Martin");
   });
 
   it("utilise la couleur grise par défaut si le groupe n'a pas de couleur définie", () => {
@@ -53,12 +58,10 @@ describe("GroupManagementPanel - Gestion des couleurs", () => {
     const html = renderToStaticMarkup(
       <GroupManagementPanel
         groups={[uncoloredGroup]}
+        students={[]}
         selectedClassId="1"
-        selectedGroupId="3"
-        selectedGroup={uncoloredGroup}
-        showGroupsList={true}
-        groupStudents={[]}
-        availableStudents={[]}
+        initialShowList={true}
+        initialSelectedGroupId="3"
       />
     );
 
