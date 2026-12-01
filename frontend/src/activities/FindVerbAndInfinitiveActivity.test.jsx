@@ -8,6 +8,7 @@ import FindVerbAndInfinitiveActivity, {
   isVerbWord,
   buildSentenceRound,
   shuffleArray,
+  applyTokenClick,
 } from "./FindVerbAndInfinitiveActivity";
 import { handleRoundRestart } from "../utils/activityUtils";
 
@@ -257,6 +258,74 @@ describe("FindVerbAndInfinitiveActivity", () => {
     expect(verbResultWithError.infinitiveCorrect).toBe(false);
     expect(verbResultWithError.userInput).toBe("dormais");
     expect(verbResultWithError.expectedInfinitif).toBe("dormir");
+  });
+
+  it("permet en niveau 3 (multiple) de sélectionner plusieurs mots puis de désélectionner un mot erroné sans valider", () => {
+    // 1. Sélection d'un mauvais mot puis du bon mot
+    const afterFirstClick = applyTokenClick({
+      selectedTokenIds: [],
+      infinitiveInputs: {},
+      tokenId: "p1-token-1",
+      verbCount: "multiple",
+      isAnswerReady: false,
+    });
+    expect(afterFirstClick.selectedTokenIds).toEqual(["p1-token-1"]);
+    expect(afterFirstClick.shouldValidate).toBe(false);
+
+    const afterSecondClick = applyTokenClick({
+      selectedTokenIds: afterFirstClick.selectedTokenIds,
+      infinitiveInputs: { "p1-token-1": "erreur" },
+      tokenId: "p1-token-2",
+      verbCount: "multiple",
+      isAnswerReady: false,
+    });
+    expect(afterSecondClick.selectedTokenIds).toEqual(["p1-token-1", "p1-token-2"]);
+    expect(afterSecondClick.shouldValidate).toBe(false);
+
+    // 2. Second clic sur le mauvais mot : doit le désélectionner et nettoyer sa saisie, même si isAnswerReady est true
+    const afterDeselect = applyTokenClick({
+      selectedTokenIds: afterSecondClick.selectedTokenIds,
+      infinitiveInputs: { "p1-token-1": "erreur", "p1-token-2": "dormir" },
+      tokenId: "p1-token-1",
+      verbCount: "multiple",
+      isAnswerReady: true,
+    });
+    expect(afterDeselect.selectedTokenIds).toEqual(["p1-token-2"]);
+    expect(afterDeselect.infinitiveInputs).toEqual({ "p1-token-2": "dormir" });
+    expect(afterDeselect.shouldValidate).toBe(false);
+  });
+
+  it("remplace la sélection précédente en mode verbe unique (niveaux 1 et 2) et conserve la validation au second clic", () => {
+    const switched = applyTokenClick({
+      selectedTokenIds: ["p1-token-1"],
+      infinitiveInputs: { "p1-token-1": "miauler" },
+      tokenId: "p1-token-2",
+      verbCount: "single",
+      isAnswerReady: true,
+    });
+    expect(switched.selectedTokenIds).toEqual(["p1-token-2"]);
+    expect(switched.infinitiveInputs).toEqual({});
+    expect(switched.shouldValidate).toBe(false);
+
+    const notReadySecondClick = applyTokenClick({
+      selectedTokenIds: ["p1-token-2"],
+      infinitiveInputs: {},
+      tokenId: "p1-token-2",
+      verbCount: "single",
+      isAnswerReady: false,
+    });
+    expect(notReadySecondClick.selectedTokenIds).toEqual(["p1-token-2"]);
+    expect(notReadySecondClick.shouldValidate).toBe(false);
+
+    const readySecondClick = applyTokenClick({
+      selectedTokenIds: ["p1-token-2"],
+      infinitiveInputs: { "p1-token-2": "dormir" },
+      tokenId: "p1-token-2",
+      verbCount: "single",
+      isAnswerReady: true,
+    });
+    expect(readySecondClick.selectedTokenIds).toEqual(["p1-token-2"]);
+    expect(readySecondClick.shouldValidate).toBe(true);
   });
 });
 

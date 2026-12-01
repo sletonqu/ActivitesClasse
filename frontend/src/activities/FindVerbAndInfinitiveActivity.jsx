@@ -107,6 +107,49 @@ export function shuffleArray(array) {
   return copy;
 }
 
+export function applyTokenClick({
+  selectedTokenIds,
+  infinitiveInputs,
+  tokenId,
+  verbCount,
+  isAnswerReady,
+}) {
+  const isAlreadySelected = selectedTokenIds.includes(tokenId);
+
+  if (verbCount === "multiple") {
+    if (isAlreadySelected) {
+      const nextInputs = { ...infinitiveInputs };
+      delete nextInputs[tokenId];
+      return {
+        selectedTokenIds: selectedTokenIds.filter((id) => id !== tokenId),
+        infinitiveInputs: nextInputs,
+        shouldValidate: false,
+      };
+    }
+
+    return {
+      selectedTokenIds: [...selectedTokenIds, tokenId],
+      infinitiveInputs,
+      shouldValidate: false,
+    };
+  }
+
+  // Mode verbe unique (Niveaux 1 et 2)
+  if (isAlreadySelected) {
+    return {
+      selectedTokenIds,
+      infinitiveInputs,
+      shouldValidate: Boolean(isAnswerReady),
+    };
+  }
+
+  return {
+    selectedTokenIds: [tokenId],
+    infinitiveInputs: {},
+    shouldValidate: false,
+  };
+}
+
 function normalizeLevelRule(rule, fallbackRule) {
   const source = rule && typeof rule === "object" ? rule : {};
   const sentenceCount = Math.max(
@@ -468,23 +511,29 @@ const FindVerbAndInfinitiveActivity = ({
     setCurrentLevel(levelKey);
   };
 
+  const isMultipleMode = currentLevelRule.verbCount === "multiple";
+
   const handleTokenClick = (token) => {
     if (roundFinished || finished || token.isPunctuation) {
       return;
     }
 
-    const tokenId = token.id;
-    if (selectedTokenIds.includes(tokenId)) {
-      if (isAnswerReady) {
-        handleValidateSentence();
-      }
+    const result = applyTokenClick({
+      selectedTokenIds,
+      infinitiveInputs,
+      tokenId: token.id,
+      verbCount: currentLevelRule.verbCount,
+      isAnswerReady,
+    });
+
+    if (result.shouldValidate) {
+      handleValidateSentence();
       return;
     }
 
-    if (currentLevelRule.verbCount === "single") {
-      setSelectedTokenIds([tokenId]);
-    } else {
-      setSelectedTokenIds((prev) => [...prev, tokenId]);
+    setSelectedTokenIds(result.selectedTokenIds);
+    if (result.infinitiveInputs !== infinitiveInputs) {
+      setInfinitiveInputs(result.infinitiveInputs);
     }
   };
 
@@ -778,12 +827,16 @@ const FindVerbAndInfinitiveActivity = ({
                 {!roundFinished ? (
                   <div className="text-xs font-semibold text-slate-600 sm:text-sm">
                     {selectedTokenIds.length === 0
-                      ? currentLevelRule.verbCount === "single"
-                        ? "Clique sur le verbe pour le sélectionner"
-                        : "Clique sur le ou les verbes de la phrase"
-                      : isAnswerReady
-                        ? "Clique à nouveau sur le verbe sélectionné ou sur « Valider » pour vérifier"
-                        : "Saisis l'infinitif dans la case sous le mot pour pouvoir valider"}
+                      ? isMultipleMode
+                        ? "Clique sur le ou les verbes de la phrase"
+                        : "Clique sur le verbe pour le sélectionner"
+                      : isMultipleMode
+                        ? isAnswerReady
+                          ? "Clique sur « Valider » pour vérifier (ou sur un mot sélectionné pour le désélectionner)"
+                          : "Saisis l'infinitif dans chaque case (clique sur un mot sélectionné pour le désélectionner)"
+                        : isAnswerReady
+                          ? "Clique à nouveau sur le verbe sélectionné ou sur « Valider » pour vérifier"
+                          : "Saisis l'infinitif dans la case sous le mot pour pouvoir valider"}
                   </div>
                 ) : (
                   <div
@@ -839,8 +892,9 @@ const FindVerbAndInfinitiveActivity = ({
                     let tokenStyle =
                       "border-slate-300 bg-white text-slate-800 hover:border-indigo-300";
                     if (isSelected && !roundFinished) {
-                      tokenStyle =
-                        "border-indigo-500 bg-indigo-50 text-indigo-900 shadow-xs ring-2 ring-indigo-200";
+                      tokenStyle = isMultipleMode
+                        ? "border-indigo-500 bg-indigo-50 text-indigo-900 shadow-xs ring-2 ring-indigo-200 hover:border-indigo-600 hover:bg-indigo-100"
+                        : "border-indigo-500 bg-indigo-50 text-indigo-900 shadow-xs ring-2 ring-indigo-200";
                     } else if (roundFinished) {
                       if (verbDetail?.isSelected) {
                         tokenStyle = "border-emerald-500 bg-emerald-50 text-emerald-950 ring-2 ring-emerald-200";
@@ -864,23 +918,40 @@ const FindVerbAndInfinitiveActivity = ({
                           id={`find-verb-token-${token.id}`}
                           onClick={() => handleTokenClick(token)}
                           disabled={roundFinished || finished}
+                          aria-pressed={isSelected}
                           title={
                             roundFinished
                               ? token.text
                               : isSelected
-                                ? "Clique à nouveau pour valider la réponse"
+                                ? isMultipleMode
+                                  ? "Clique à nouveau pour désélectionner"
+                                  : isAnswerReady
+                                    ? "Clique à nouveau pour valider la réponse"
+                                    : "Mot sélectionné"
                                 : "Clique pour sélectionner"
                           }
                           aria-label={
                             isSelected && !roundFinished
-                              ? `${token.text} sélectionné, clique à nouveau pour valider`
+                              ? isMultipleMode
+                                ? `${token.text} sélectionné, clique à nouveau pour désélectionner`
+                                : isAnswerReady
+                                  ? `${token.text} sélectionné, clique à nouveau pour valider`
+                                  : `${token.text} sélectionné`
                               : token.text
                           }
-                          className={`rounded-xl border-2 px-3 py-1.5 font-bold transition-all select-none ${tokenStyle} ${
+                          className={`inline-flex items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 font-bold transition-all select-none ${tokenStyle} ${
                             roundFinished ? "cursor-default" : "cursor-pointer"
                           }`}
                         >
-                          {token.text}
+                          <span>{token.text}</span>
+                          {isMultipleMode && isSelected && !roundFinished && (
+                            <span
+                              aria-hidden="true"
+                              className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-indigo-200 text-xs font-bold leading-none text-indigo-800"
+                            >
+                              ×
+                            </span>
+                          )}
                         </button>
 
                         {/* Champ ou résultat pour l'infinitif */}
