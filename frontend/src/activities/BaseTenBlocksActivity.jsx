@@ -5,6 +5,9 @@ import ActivityStatus from "../components/ActivityStatus";
 import ActivitySummaryCard from "../components/ActivitySummaryCard";
 import BaseTenBlocksVisuals from "../components/BaseTenBlocksVisuals";
 import FloatingNumberPad from "../components/FloatingNumberPad";
+import { defaultBaseTenBlocksActivityContent } from "./defaults/BaseTenBlocksActivity.defaults";
+
+export { defaultBaseTenBlocksActivityContent };
 
 const HandwritingOCRModal = lazy(() => import("../components/HandwritingOCRModal"));
 const MyScriptHandwritingModal = lazy(() => import("../components/MyScriptHandwritingModal"));
@@ -15,63 +18,6 @@ import {
   parsePositiveInt,
   randomRotation,
 } from "../utils/activityUtils";
-
-export const defaultBaseTenBlocksActivityContent = {
-  title: "Dénombrement en base 10",
-  instruction: "Observe les blocs, regroupe-les si besoin, puis écris le nombre de milliers, centaines, dizaines, unités et le total.",
-  defaultLevel: "level1",
-  inputType: "NumberPad", // "NumberPad" or "OCR" or "MyScript"
-  levels: {
-    level1: {
-      label: "Niveau 1",
-      exerciseCount: 2,
-      minThousands: 0,
-      maxThousands: 0,
-      minHundreds: 0,
-      maxHundreds: 0,
-      minTens: 1,
-      maxTens: 9,
-      minUnits: 0,
-      maxUnits: 9,
-    },
-    level2: {
-      label: "Niveau 2",
-      exerciseCount: 2,
-      minThousands: 0,
-      maxThousands: 0,
-      minHundreds: 1,
-      maxHundreds: 3,
-      minTens: 1,
-      maxTens: 9,
-      minUnits: 0,
-      maxUnits: 9,
-    },
-    level3: {
-      label: "Niveau 3",
-      exerciseCount: 2,
-      minThousands: 0,
-      maxThousands: 0,
-      minHundreds: 1,
-      maxHundreds: 4,
-      minTens: 0,
-      maxTens: 16,
-      minUnits: 0,
-      maxUnits: 16,
-    },
-    level4: {
-      label: "Niveau 4",
-      exerciseCount: 2,
-      minThousands: 1,
-      maxThousands: 3,
-      minHundreds: 0,
-      maxHundreds: 12,
-      minTens: 0,
-      maxTens: 12,
-      minUnits: 0,
-      maxUnits: 15,
-    },
-  },
-};
 
 const TILE_ROTATION_MIN_DEGREES = -3;
 const TILE_ROTATION_MAX_DEGREES = 3;

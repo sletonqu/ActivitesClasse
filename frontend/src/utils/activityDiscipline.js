@@ -1,39 +1,13 @@
 /**
  * Utilitaires et thèmes centralisés pour les disciplines d'activités
  */
+import { ACTIVITY_REGISTRY } from "../activities/registry";
 
 export const FIXED_DISCIPLINES = ["Français", "Mathématiques", "Outils"];
 
-export const KNOWN_ACTIVITY_DISCIPLINES = {
-  // Français
-  WordClassificationActivity: "Français",
-  SentenceWordClassificationActivity: "Français",
-  AlphabeticalSortActivity: "Français",
-  VerbEndingCompletionActivity: "Français",
-  HomophonesActivity: "Français",
-  VerbConjugationActivity: "Français",
-  FindVerbAndInfinitiveActivity: "Français",
-  VocabularyLearningActivity: "Français",
-
-  // Mathématiques
-  BaseTenBlocksActivity: "Mathématiques",
-  SortNumbersActivity: "Mathématiques",
-  MatchAdditionsActivity: "Mathématiques",
-  CountPencilsByTensActivity: "Mathématiques",
-  CompareNumbersActivity: "Mathématiques",
-  FractionsVisualSelectionActivity: "Mathématiques",
-  ReadNumbersActivity: "Mathématiques",
-  MakeChangeActivity: "Mathématiques",
-  EvenOddClassificationActivity: "Mathématiques",
-  NumberLineActivity: "Mathématiques",
-  ColumnOperationActivity: "Mathématiques",
-  WriteFractionsActivity: "Mathématiques",
-
-  // Outils
-  InteractiveWhiteboardActivity: "Outils",
-  ClassSoundMeterActivity: "Outils",
-  CodeJuniorActivity: "Outils",
-};
+export const KNOWN_ACTIVITY_DISCIPLINES = Object.fromEntries(
+  ACTIVITY_REGISTRY.map((entry) => [entry.id, entry.discipline])
+);
 
 /**
  * Configuration centralisée des thèmes de couleurs par discipline.

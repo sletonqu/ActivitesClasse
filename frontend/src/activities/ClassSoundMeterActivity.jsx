@@ -1,14 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { defaultClassSoundMeterActivityContent } from "./defaults/ClassSoundMeterActivity.defaults";
 
-export const defaultClassSoundMeterActivityContent = {
-  title: "Sonomètre de Classe",
-  subtitle: "Outil visuel pour garder une ambiance de travail calme.",
-  timerMinutes: 3,
-  paletteName: "Ocean",
-  sensitivityMultiplier: 1,
-  sensitivityMin: 0.5,
-  sensitivityMax: 5,
-};
+export { defaultClassSoundMeterActivityContent };
 
 const PALETTES = {
   Classique: ["#22c55e", "#84cc16", "#facc15", "#fb923c", "#ef4444"],

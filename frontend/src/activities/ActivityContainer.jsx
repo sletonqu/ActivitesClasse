@@ -1,112 +1,32 @@
 import React, { Suspense, lazy } from "react";
+import {
+  ACTIVITY_REGISTRY,
+  DEFAULT_FALLBACK_ACTIVITY_ID,
+  getActivityRegistryAliases,
+} from "./registry";
 
-const SortNumbersActivity = lazy(() => import("./SortNumbersActivity"));
-const MatchAdditionsActivity = lazy(() => import("./MatchAdditionsActivity"));
-const CountPencilsByTensActivity = lazy(() => import("./CountPencilsByTensActivity"));
-const CompareNumbersActivity = lazy(() => import("./CompareNumbersActivity"));
-const FractionsVisualSelectionActivity = lazy(() => import("./FractionsVisualSelectionActivity"));
-const InteractiveWhiteboardActivity = lazy(() => import("./InteractiveWhiteboardActivity"));
-const WordClassificationActivity = lazy(() => import("./WordClassificationActivity"));
-const SentenceWordClassificationActivity = lazy(() => import("./SentenceWordClassificationActivity"));
-const ReadNumbersActivity = lazy(() => import("./ReadNumbersActivity"));
-const MakeChangeActivity = lazy(() => import("./MakeChangeActivity"));
-const AlphabeticalSortActivity = lazy(() => import("./AlphabeticalSortActivity"));
-const ClassSoundMeterActivity = lazy(() => import("./ClassSoundMeterActivity"));
-const CodeJuniorActivity = lazy(() => import("./CodeJuniorActivity"));
-const VerbEndingCompletionActivity = lazy(() => import("./VerbEndingCompletionActivity"));
-const EvenOddClassificationActivity = lazy(() => import("./EvenOddClassificationActivity"));
-const HomophonesActivity = lazy(() => import("./HomophonesActivity"));
-const NumberLineActivity = lazy(() => import("./NumberLineActivity"));
-const ColumnOperationActivity = lazy(() => import("./ColumnOperationActivity"));
-const BaseTenBlocksActivity = lazy(() => import("./BaseTenBlocksActivity"));
-const VerbConjugationActivity = lazy(() => import("./VerbConjugationActivity"));
-const WriteFractionsActivity = lazy(() => import("./WriteFractionsActivity"));
-const FindVerbAndInfinitiveActivity = lazy(() => import("./FindVerbAndInfinitiveActivity"));
-const VocabularyLearningActivity = lazy(() => import("./VocabularyLearningActivity"));
+const componentRegistry = {};
+let DefaultFallbackActivity = null;
 
+for (const entry of ACTIVITY_REGISTRY) {
+  const LazyActivityComponent = lazy(entry.loader);
 
-const componentRegistry = {
-  "src/activities/VocabularyLearningActivity.js": VocabularyLearningActivity,
-  "VocabularyLearningActivity": VocabularyLearningActivity,
-  "VocabularyLearningActivity.js": VocabularyLearningActivity,
-  "src/activities/FindVerbAndInfinitiveActivity.js": FindVerbAndInfinitiveActivity,
-  "FindVerbAndInfinitiveActivity": FindVerbAndInfinitiveActivity,
-  "FindVerbAndInfinitiveActivity.js": FindVerbAndInfinitiveActivity,
-  "src/activities/WriteFractionsActivity.js": WriteFractionsActivity,
-  "WriteFractionsActivity": WriteFractionsActivity,
-  "WriteFractionsActivity.js": WriteFractionsActivity,
-  "src/activities/BaseTenBlocksActivity.js": BaseTenBlocksActivity,
-  "BaseTenBlocksActivity": BaseTenBlocksActivity,
-  "BaseTenBlocksActivity.js": BaseTenBlocksActivity,
-  "src/activities/NumberLineActivity.js": NumberLineActivity,
-  "NumberLineActivity": NumberLineActivity,
-  "NumberLineActivity.js": NumberLineActivity,
-  "src/activities/SortNumbersActivity.js": SortNumbersActivity,
-  "SortNumbersActivity": SortNumbersActivity,
-  "SortNumbersActivity.js": SortNumbersActivity,
-  "src/activities/MatchAdditionsActivity.js": MatchAdditionsActivity,
-  "MatchAdditionsActivity": MatchAdditionsActivity,
-  "MatchAdditionsActivity.js": MatchAdditionsActivity,
-  "src/activities/CountPencilsByTensActivity.js": CountPencilsByTensActivity,
-  "CountPencilsByTensActivity": CountPencilsByTensActivity,
-  "CountPencilsByTensActivity.js": CountPencilsByTensActivity,
-  "src/activities/CompareNumbersActivity.js": CompareNumbersActivity,
-  "CompareNumbersActivity": CompareNumbersActivity,
-  "CompareNumbersActivity.js": CompareNumbersActivity,
-  "src/activities/FractionsVisualSelectionActivity.js": FractionsVisualSelectionActivity,
-  "FractionsVisualSelectionActivity": FractionsVisualSelectionActivity,
-  "FractionsVisualSelectionActivity.js": FractionsVisualSelectionActivity,
-  "src/activities/InteractiveWhiteboardActivity.js": InteractiveWhiteboardActivity,
-  "InteractiveWhiteboardActivity": InteractiveWhiteboardActivity,
-  "InteractiveWhiteboardActivity.js": InteractiveWhiteboardActivity,
-  "src/activities/WordClassificationActivity.js": WordClassificationActivity,
-  "WordClassificationActivity": WordClassificationActivity,
-  "WordClassificationActivity.js": WordClassificationActivity,
-  "src/activities/SentenceWordClassificationActivity.js": SentenceWordClassificationActivity,
-  "SentenceWordClassificationActivity": SentenceWordClassificationActivity,
-  "SentenceWordClassificationActivity.js": SentenceWordClassificationActivity,
-  "src/activities/ReadNumbersActivity.js": ReadNumbersActivity,
-  "ReadNumbersActivity": ReadNumbersActivity,
-  "ReadNumbersActivity.js": ReadNumbersActivity,
-  "src/activities/MakeChangeActivity.js": MakeChangeActivity,
-  "MakeChangeActivity": MakeChangeActivity,
-  "MakeChangeActivity.js": MakeChangeActivity,
-  "src/activities/AlphabeticalSortActivity.js": AlphabeticalSortActivity,
-  "AlphabeticalSortActivity": AlphabeticalSortActivity,
-  "AlphabeticalSortActivity.js": AlphabeticalSortActivity,
-  "src/activities/ClassSoundMeterActivity.js": ClassSoundMeterActivity,
-  "ClassSoundMeterActivity": ClassSoundMeterActivity,
-  "ClassSoundMeterActivity.js": ClassSoundMeterActivity,
-  "src/activities/CodeJuniorActivity.js": CodeJuniorActivity,
-  "CodeJuniorActivity": CodeJuniorActivity,
-  "CodeJuniorActivity.js": CodeJuniorActivity,
-  "src/activities/VerbEndingCompletionActivity.js": VerbEndingCompletionActivity,
-  "VerbEndingCompletionActivity": VerbEndingCompletionActivity,
-  "VerbEndingCompletionActivity.js": VerbEndingCompletionActivity,
-  "src/activities/EvenOddClassificationActivity.js": EvenOddClassificationActivity,
-  "EvenOddClassificationActivity": EvenOddClassificationActivity,
-  "EvenOddClassificationActivity.js": EvenOddClassificationActivity,
-  "src/activities/HomophonesActivity.js": HomophonesActivity,
-  "HomophonesActivity": HomophonesActivity,
-  "HomophonesActivity.js": HomophonesActivity,
-  "src/activities/ColumnOperationActivity.js": ColumnOperationActivity,
-  "ColumnOperationActivity": ColumnOperationActivity,
-  "ColumnOperationActivity.js": ColumnOperationActivity,
-  "src/activities/VerbConjugationActivity.js": VerbConjugationActivity,
-  "VerbConjugationActivity": VerbConjugationActivity,
-  "VerbConjugationActivity.js": VerbConjugationActivity,
-};
+  for (const alias of getActivityRegistryAliases(entry)) {
+    componentRegistry[alias] = LazyActivityComponent;
+  }
+
+  if (entry.id === DEFAULT_FALLBACK_ACTIVITY_ID) {
+    DefaultFallbackActivity = LazyActivityComponent;
+  }
+}
 
 const resolveActivityComponent = (activityJsFile) => {
-  if (!activityJsFile) return SortNumbersActivity;
-  return componentRegistry[activityJsFile] || SortNumbersActivity;
+  if (!activityJsFile) return DefaultFallbackActivity;
+  return componentRegistry[activityJsFile] || DefaultFallbackActivity;
 };
 
 const ActivityContainer = ({ student, content, onComplete, activityJsFile, activityProps = {} }) => {
   const SelectedActivityComponent = resolveActivityComponent(activityJsFile);
-  const handlePrint = () => {
-    window.print();
-  };
 
   return (
     <div

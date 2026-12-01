@@ -3,8 +3,8 @@ name: creation-activite
 description: >-
   Utiliser ce skill quand l'utilisateur demande de créer une nouvelle activité
   interactive pour l'application ActivitesClasse. Couvre le workflow complet :
-  création du composant React, configuration par défaut, enregistrement dans
-  ActivityContainer et dans le registre activityManagement, tests et rebuild Docker.
+  fichier de configuration par défaut dans activities/defaults/, composant React,
+  enregistrement unique dans activities/registry.js, tests et rebuild Docker.
 ---
 
 # Créer une nouvelle activité interactive
@@ -22,9 +22,19 @@ vérification.
 
 ---
 
-## Étape 1 — Créer le composant React
+## Étape 1 — Créer la configuration par défaut et le composant React
 
-Créer le fichier `frontend/src/activities/<NomActivite>Activity.jsx`.
+1. Créer le fichier de configuration par défaut **purement déclaratif** (sans aucun import React ou librairie tierce afin de préserver le code-splitting) dans `frontend/src/activities/defaults/<NomActivite>Activity.defaults.js` :
+
+```js
+export const default<NomActivite>ActivityContent = {
+  title: "Titre de l'activité",
+  instruction: "Consigne claire et simple pour l'élève.",
+  // ... paramètres spécifiques
+};
+```
+
+2. Créer le fichier `frontend/src/activities/<NomActivite>Activity.jsx`.
 
 ### Structure obligatoire du composant
 
@@ -36,13 +46,9 @@ import ActivityStatus from "../components/ActivityStatus";
 import ActivitySummaryCard from "../components/ActivitySummaryCard";
 import ActivityFeedbackMessage from "../components/ActivityFeedbackMessage";
 import { parseActivityContent } from "../utils/activityUtils";
+import { default<NomActivite>ActivityContent } from "./defaults/<NomActivite>Activity.defaults";
 
-// --- Configuration par défaut exportée ---
-export const default<NomActivite>ActivityContent = {
-  title: "Titre de l'activité",
-  instruction: "Consigne claire et simple pour l'élève.",
-  // ... paramètres spécifiques
-};
+export { default<NomActivite>ActivityContent };
 
 const <NomActivite>Activity = ({ student, content, onComplete }) => {
   // ...
@@ -237,63 +243,37 @@ Le rendu doit suivre strictement cet ordre vertical :
 
 ---
 
-## Étape 2 — Enregistrer dans ActivityContainer
+## Étape 2 — Enregistrer l'activité dans le registre unique
 
-Modifier [`frontend/src/activities/ActivityContainer.jsx`](file:///h:/ProjetsCODE/ActivitesClasse/frontend/src/activities/ActivityContainer.jsx) :
+Modifier uniquement [`frontend/src/activities/registry.js`](file:///h:/ProjetsCODE/ActivitesClasse/frontend/src/activities/registry.js) (source unique de vérité pour `ActivityContainer`, `activityManagement` et `activityDiscipline`) :
 
-1. **Ajouter l'import asynchrone (lazy)** en haut du fichier avec `React.lazy` :
+1. **Importer la configuration par défaut** depuis `./defaults/` (ne jamais importer statiquement le composant `.jsx`) :
 
-```jsx
-const <NomActivite>Activity = lazy(() => import("./<NomActivite>Activity"));
+```js
+import { default<NomActivite>ActivityContent } from "./defaults/<NomActivite>Activity.defaults";
 ```
 
-2. **Ajouter les 3 entrées** dans `componentRegistry` (respecter le pattern
-   existant) :
+2. **Ajouter l'entrée** dans `ACTIVITY_REGISTRY` (avec un chemin littéral dans `loader` pour que Vite/Rolldown crée un chunk isolé) :
 
-```jsx
-"src/activities/<NomActivite>Activity.js": <NomActivite>Activity,
-"<NomActivite>Activity": <NomActivite>Activity,
-"<NomActivite>Activity.js": <NomActivite>Activity,
+```js
+{
+  id: "<NomActivite>Activity",
+  jsFile: "src/activities/<NomActivite>Activity.js",
+  discipline: "Mathématiques", // "Français", "Mathématiques" ou "Outils"
+  defaultContent: default<NomActivite>ActivityContent,
+  loader: () => import("./<NomActivite>Activity"),
+},
 ```
 
 > [!WARNING]
-> Les clés du registre utilisent l'extension `.js` (et non `.jsx`) pour la
-> compatibilité avec la base de données existante.
+> Le champ `jsFile` utilise l'extension `.js` (et non `.jsx`) pour la
+> compatibilité avec la base de données existante. `ActivityContainer.jsx`,
+> `activityManagement.js` et `activityDiscipline.js` se mettent à jour
+> automatiquement depuis `ACTIVITY_REGISTRY`.
 
 ---
 
-## Étape 3 — Enregistrer dans le registre activityManagement
-
-Modifier [`frontend/src/utils/activityManagement.js`](file:///h:/ProjetsCODE/ActivitesClasse/frontend/src/utils/activityManagement.js) :
-
-1. **Ajouter l'import** de la configuration par défaut :
-
-```jsx
-import { default<NomActivite>ActivityContent } from "../activities/<NomActivite>Activity";
-```
-
-2. **Ajouter l'entrée** dans le tableau `ACTIVITY_FILES` :
-
-```jsx
-"src/activities/<NomActivite>Activity.js",
-```
-
-3. **Ajouter le mapping** dans `DEFAULT_ACTIVITY_CONTENT_BY_FILE` :
-
-```jsx
-"src/activities/<NomActivite>Activity.js": default<NomActivite>ActivityContent,
-```
-
-4. **Déclarer la discipline** dans [`frontend/src/utils/activityDiscipline.js`](file:///h:/ProjetsCODE/ActivitesClasse/frontend/src/utils/activityDiscipline.js) :
-Ajouter l'activité dans l'objet `KNOWN_ACTIVITY_DISCIPLINES` sous sa matière (`"Français"`, `"Mathématiques"` ou `"Outils"`) :
-
-```jsx
-<NomActivite>Activity: "Mathématiques",
-```
-
----
-
-## Étape 4 — Documentation
+## Étape 3 — Documentation
 
 Mettre à jour la documentation du projet :
 
@@ -302,23 +282,20 @@ Mettre à jour la documentation du projet :
 
 ---
 
-## Étape 5 — Vérification
+## Étape 4 — Vérification
 
-### 5.1 Vérifier la cohérence des enregistrements
+### 4.1 Vérifier la cohérence du registre via les tests
 
 ```powershell
-rtk powershell -Command "Select-String -Path 'frontend/src/activities/ActivityContainer.jsx' -Pattern '<NomActivite>'"
-rtk powershell -Command "Select-String -Path 'frontend/src/utils/activityManagement.js' -Pattern '<NomActivite>'"
-rtk powershell -Command "Select-String -Path 'frontend/src/utils/activityDiscipline.js' -Pattern '<NomActivite>'"
+rtk npm --prefix frontend test
 ```
 
-Confirmer que :
-- L'import est présent dans les fichiers requis.
-- Les 3 clés du `componentRegistry` existent dans `ActivityContainer.jsx`.
-- L'entrée dans `ACTIVITY_FILES` et le mapping dans `DEFAULT_ACTIVITY_CONTENT_BY_FILE` existent dans `activityManagement.js`.
-- La discipline est bien déclarée dans `activityDiscipline.js`.
+Le test [`frontend/src/activities/registry.test.js`](file:///h:/ProjetsCODE/ActivitesClasse/frontend/src/activities/registry.test.js) vérifie automatiquement que :
+- Le fichier `defaults/<NomActivite>Activity.defaults.js` existe et ne contient aucun import React/`fabric`.
+- L'entrée correspondante existe dans `frontend/src/activities/registry.js` avec une discipline valide et un `loader` lazy.
+- `ActivityContainer`, `activityManagement` et `activityDiscipline` sont synchronisés.
 
-### 5.2 Tester le build
+### 4.2 Tester le build
 
 ```powershell
 rtk docker compose up -d --build
@@ -326,7 +303,7 @@ rtk docker compose up -d --build
 
 Vérifier dans les logs que le frontend compile sans erreur.
 
-### 5.3 Créer un test unitaire (recommandé)
+### 4.3 Créer un test unitaire (recommandé)
 
 Créer `frontend/src/activities/<NomActivite>Activity.test.jsx` couvrant
 au minimum :
@@ -338,18 +315,17 @@ au minimum :
 
 ## Checklist finale
 
-- [ ] Composant créé dans `frontend/src/activities/`
-- [ ] Export nommé `default<NomActivite>ActivityContent` présent
+- [ ] Fichier de défauts créé dans `frontend/src/activities/defaults/<NomActivite>Activity.defaults.js` (sans import React)
+- [ ] Composant créé dans `frontend/src/activities/<NomActivite>Activity.jsx`
+- [ ] Export nommé `default<NomActivite>ActivityContent` ré-exporté depuis le composant
 - [ ] Export par défaut du composant présent
-- [ ] Ordre des sections respecté (`Hero` -> `Progression` -> `Manipulable` -> `Résumé` -> `Actions en dernier`)
+- [ ] Ordre des sections respecté (`Hero` -> `Progression` -> `Manipulable` -> `Feedback` -> `Résumé` -> `Actions en dernier`)
 - [ ] `content = {}` ne cause aucune erreur
 - [ ] Mode démo (`student === null`) fonctionne sans appel réseau et avec Recommencer toujours actif
 - [ ] Textes en français, vocabulaire adapté aux enfants
 - [ ] Attributs `id` sur les éléments de structure
-- [ ] Import + 3 clés dans `ActivityContainer.jsx`
-- [ ] Import + entrée `ACTIVITY_FILES` + mapping dans `activityManagement.js`
-- [ ] Discipline déclarée dans `activityDiscipline.js`
+- [ ] Enregistrement ajouté dans `frontend/src/activities/registry.js` (id, jsFile, discipline, defaultContent, loader)
 - [ ] Documentation ajoutée dans `frontend/src/activities/README.md` et `README.md`
 - [ ] Build Docker réussi
-- [ ] Test unitaire créé et exécuté avec succès
+- [ ] Tests unitaires (`registry.test.js` + test d'activité) exécutés avec succès
 

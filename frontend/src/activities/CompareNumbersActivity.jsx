@@ -12,56 +12,9 @@ import {
   parseIntWithFallback,
   randomRotation,
 } from "../utils/activityUtils";
+import { defaultCompareNumbersActivityContent } from "./defaults/CompareNumbersActivity.defaults";
 
-export const defaultCompareNumbersActivityContent = {
-  title: "Comparaison de nombres",
-  instruction: "Observe les deux nombres, choisis le bon signe puis valide ta réponse.",
-  defaultLevel: "level1",
-  levels: {
-    level1: {
-      label: "Niveau 1",
-      min: 10,
-      max: 99,
-      allowEquality: true,
-      equalityChance: 0.2,
-      decompositionMode: "none",
-      decompositionStyle: "medium",
-    },
-    level2: {
-      label: "Niveau 2",
-      min: 100,
-      max: 999,
-      allowEquality: true,
-      equalityChance: 0.2,
-      decompositionMode: "none",
-      decompositionStyle: "medium",
-    },
-    level3: {
-      label: "Niveau 3",
-      min: 100,
-      max: 999,
-      allowEquality: true,
-      equalityChance: 0.2,
-      decompositionMode: "right",
-      decompositionStyle: "strict",
-    },
-    level4: {
-      label: "Niveau 4",
-      min: 100,
-      max: 999,
-      allowEquality: true,
-      equalityChance: 0.2,
-      decompositionMode: "random",
-      decompositionStyle: "medium",
-    },
-  },
-  pairsByLevel: {
-    level1: [],
-    level2: [],
-    level3: [],
-    level4: [],
-  },
-};
+export { defaultCompareNumbersActivityContent };
 
 const SIGN_OPTIONS = ["<", "=", ">"];
 const SIGN_LABELS = {

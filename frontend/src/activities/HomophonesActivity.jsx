@@ -7,32 +7,11 @@ import ActivityFeedbackMessage from "../components/ActivityFeedbackMessage";
 import useAutoDismissMessage from "../hooks/useAutoDismissMessage";
 import { parseActivityContent, getSafeDisplayText, parsePositiveInt, handleRoundRestart } from "../utils/activityUtils";
 import { API_URL } from "../config/api";
+import { defaultHomophonesActivityContent } from "./defaults/HomophonesActivity.defaults";
+
+export { defaultHomophonesActivityContent };
 
 const ALLOWED_LEVEL_KEYS = ["level1", "level2", "level3"];
-
-export const defaultHomophonesActivityContent = {
-  title: "Homophones",
-  instruction: "Sélectionne le mot correct pour compléter la phrase.",
-  strict: false,
-  defaultLevel: "level1",
-  levels: {
-    level1: {
-      label: "es / est / et",
-      sentenceCount: 10,
-      sounds: ["es", "est", "et"],
-    },
-    level2: {
-      label: "à / a / as",
-      sentenceCount: 10,
-      sounds: ["à", "a", "as"],
-    },
-    level3: {
-      label: "on / ont",
-      sentenceCount: 10,
-      sounds: ["on", "ont"],
-    },
-  },
-};
 
 export function cleanSound(str) {
   return String(str || "").toLowerCase().replace(/^[.,!?;:«»"']+|[.,!?;:«»"']+$/g, "").trim();

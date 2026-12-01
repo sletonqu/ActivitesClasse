@@ -11,50 +11,9 @@ import {
   parseActivityContent,
   parseIntWithFallback,
 } from "../utils/activityUtils";
+import { defaultNumberLineActivityContent } from "./defaults/NumberLineActivity.defaults";
 
-export const defaultNumberLineActivityContent = {
-  title: "Droite graduée",
-  instruction: "Complète les nombres manquants placés en dessous de la droite graduée.",
-  defaultLevel: "level1",
-  levels: {
-    level1: {
-      label: "Pas de 1 (10 à 100)",
-      min: 10,
-      max: 100,
-      step: 1,
-      ticksCount: 20,
-      readonlyCount: 3,
-      inputsCount: 5,
-    },
-    level2: {
-      label: "Pas de 2 (10 à 100)",
-      min: 10,
-      max: 100,
-      step: 2,
-      ticksCount: 20,
-      readonlyCount: 3,
-      inputsCount: 5,
-    },
-    level3: {
-      label: "Pas de 5 (10 à 100)",
-      min: 10,
-      max: 100,
-      step: 5,
-      ticksCount: 20,
-      readonlyCount: 3,
-      inputsCount: 5,
-    },
-    level4: {
-      label: "Pas de 10 (10 à 200)",
-      min: 10,
-      max: 200,
-      step: 10,
-      ticksCount: 20,
-      readonlyCount: 3,
-      inputsCount: 5,
-    },
-  },
-};
+export { defaultNumberLineActivityContent };
 
 function normalizeLevelRule(rule, fallbackRule) {
   const source = rule && typeof rule === "object" ? rule : {};

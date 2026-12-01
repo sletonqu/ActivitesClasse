@@ -14,6 +14,9 @@ import {
   handleRoundRestart,
   parseActivityContent,
 } from "../utils/activityUtils";
+import { defaultVerbConjugationActivityContent } from "./defaults/VerbConjugationActivity.defaults";
+
+export { defaultVerbConjugationActivityContent };
 
 const ETRE_CONJUGATIONS = [
   { id: "etre-present-1", person: 1, pronoun: "je", verb: "suis" },
@@ -403,55 +406,6 @@ export const TENSE_METAS = {
     label: "Imparfait",
     full: "Imparfait de l'indicatif",
     preposition: "à l'imparfait",
-  },
-};
-
-export const defaultVerbConjugationActivityContent = {
-  title: "Conjugaison : être et avoir",
-  instruction: "Complète la conjugaison du verbe avec les bonnes formes.",
-  verb: "être",
-  tense: "present",
-  randomOrder: false,
-  target: "verb",
-  mode: "drag",
-  defaultLevel: "level1",
-  levels: {
-    level1: {
-      label: "Niveau 1",
-      verb: "être",
-      tense: "present",
-      randomOrder: false,
-      target: "verb",
-      mode: "drag",
-      instruction: "Déplace les étiquettes de verbes en rouge pour compléter la conjugaison dans l'ordre.",
-    },
-    level2: {
-      label: "Niveau 2",
-      verb: "être",
-      tense: "present",
-      randomOrder: true,
-      target: "verb",
-      mode: "drag",
-      instruction: "Déplace les étiquettes de verbes en rouge pour compléter la conjugaison dans le désordre.",
-    },
-    level3: {
-      label: "Niveau 3",
-      verb: "être",
-      tense: "present",
-      randomOrder: true,
-      target: "pronoun",
-      mode: "drag",
-      instruction: "Déplace les étiquettes de pronoms en violet devant chaque verbe conjugué.",
-    },
-    level4: {
-      label: "Niveau 4",
-      verb: "être",
-      tense: "present",
-      randomOrder: false,
-      target: "verb",
-      mode: "input",
-      instruction: "Écris au clavier le verbe conjugué qui correspond à chaque pronom.",
-    },
   },
 };
 

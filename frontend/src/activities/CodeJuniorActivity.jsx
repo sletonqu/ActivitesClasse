@@ -1,5 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { API_URL } from "../config/api";
+import { defaultCodeJuniorActivityContent } from "./defaults/CodeJuniorActivity.defaults";
+
+export { defaultCodeJuniorActivityContent };
 
 const extractCodeJuniorStats = (rawGameState) => {
   if (!rawGameState) {
@@ -180,11 +183,6 @@ const CodeJuniorActivity = ({ student, content = {}, onComplete, activityId, isF
       )}
     </div>
   );
-};
-
-export const defaultCodeJuniorActivityContent = {
-  title: "Code Junior",
-  description: "Découvre la programmation en t'amusant !",
 };
 
 export default CodeJuniorActivity;
