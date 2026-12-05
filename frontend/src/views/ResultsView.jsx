@@ -79,7 +79,7 @@ const ResultsView = () => {
       try {
         const [studentsData, resultsData, groupsData] = await Promise.all([
           fetchStudents(),
-          fetchResults(),
+          fetchResults({ classId: selectedClassId, includeGameState: false }),
           fetchGroupsByClass(selectedClassId),
         ]);
 

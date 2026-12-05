@@ -154,6 +154,9 @@ function ensureGroupsSchema() {
           }
         });
       }
+
+      db.run('CREATE INDEX IF NOT EXISTS idx_results_student_id ON results(student_id)');
+      db.run('CREATE INDEX IF NOT EXISTS idx_results_activity_id ON results(activity_id)');
     });
   });
 }

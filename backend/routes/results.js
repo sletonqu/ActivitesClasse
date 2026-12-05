@@ -3,13 +3,138 @@ const express = require('express');
 const router = express.Router();
 const db = require('../db');
 
-// CRUD Results
+const RESULT_BASE_COLUMNS = [
+  'r.id',
+  'r.student_id',
+  'r.activity_id',
+  'r.score',
+  'r.activity_level',
+  'r.activity_level_label',
+  'r.completed_at',
+  'r.game_state_summary',
+  'r.screenshot_path',
+];
+
+const RESULT_FULL_COLUMNS = [
+  'r.id',
+  'r.student_id',
+  'r.activity_id',
+  'r.score',
+  'r.activity_level',
+  'r.activity_level_label',
+  'r.completed_at',
+  'r.game_state',
+  'r.game_state_summary',
+  'r.screenshot_path',
+];
+
+function parsePositiveIntFilter(rawValue, paramName) {
+  if (rawValue === undefined || rawValue === null) {
+    return null;
+  }
+
+  const normalized = String(rawValue).trim();
+  if (!normalized) {
+    return null;
+  }
+
+  if (!/^\d+$/.test(normalized)) {
+    const error = new Error(`Le paramètre ${paramName} doit être un entier positif.`);
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const parsed = Number(normalized);
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+    const error = new Error(`Le paramètre ${paramName} doit être un entier positif.`);
+    error.statusCode = 400;
+    throw error;
+  }
+
+  return parsed;
+}
+
+function parseIncludeGameStateFilter(rawValue) {
+  if (rawValue === undefined || rawValue === null) {
+    return true;
+  }
+
+  const normalized = String(rawValue).trim().toLowerCase();
+  if (!normalized || normalized === 'true' || normalized === '1') {
+    return true;
+  }
+
+  if (normalized === 'false' || normalized === '0') {
+    return false;
+  }
+
+  const error = new Error('Le paramètre includeGameState doit être "true" ou "false".');
+  error.statusCode = 400;
+  throw error;
+}
+
+function buildResultsListQuery(query = {}) {
+  const classId = parsePositiveIntFilter(query.classId ?? query.class_id, 'classId');
+  const studentId = parsePositiveIntFilter(query.studentId ?? query.student_id, 'studentId');
+  const activityId = parsePositiveIntFilter(query.activityId ?? query.activity_id, 'activityId');
+  const groupId = parsePositiveIntFilter(query.groupId ?? query.group_id, 'groupId');
+  const includeGameState = parseIncludeGameStateFilter(
+    query.includeGameState ?? query.include_game_state
+  );
+
+  const columns = includeGameState ? RESULT_FULL_COLUMNS : RESULT_BASE_COLUMNS;
+  const needsStudentJoin = classId !== null || groupId !== null;
+
+  const conditions = [];
+  const params = [];
+
+  if (studentId !== null) {
+    conditions.push('r.student_id = ?');
+    params.push(studentId);
+  }
+
+  if (activityId !== null) {
+    conditions.push('r.activity_id = ?');
+    params.push(activityId);
+  }
+
+  if (classId !== null) {
+    conditions.push('s.class_id = ?');
+    params.push(classId);
+  }
+
+  if (groupId !== null) {
+    conditions.push('s.group_id = ?');
+    params.push(groupId);
+  }
+
+  let sql = `SELECT ${columns.join(', ')} FROM results r`;
+  if (needsStudentJoin) {
+    sql += ' INNER JOIN students s ON s.id = r.student_id';
+  }
+  if (conditions.length > 0) {
+    sql += ` WHERE ${conditions.join(' AND ')}`;
+  }
+
+  return { sql, params, includeGameState };
+}
+
+// CRUD Results (filtrage SQL optionnel : classId, studentId, activityId, groupId, includeGameState)
 router.get('/', (req, res) => {
-  db.all('SELECT * FROM results', [], (err, rows) => {
+  let querySpec;
+  try {
+    querySpec = buildResultsListQuery(req.query);
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ error: err.message });
+  }
+
+  db.all(querySpec.sql, querySpec.params, (err, rows) => {
     if (err) return res.status(500).json({ error: err.message });
     res.json(rows);
   });
 });
+
+router.buildResultsListQuery = buildResultsListQuery;
 
 // GET dernier état de jeu pour un élève + activité donnés
 router.get('/game-state', (req, res) => {

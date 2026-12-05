@@ -86,7 +86,7 @@ const ResultsManagementPanel = ({
       setLoadingResults(true);
       setResultsError("");
       try {
-        const data = await fetchResults();
+        const data = await fetchResults({ studentId, includeGameState: false });
         const filtered = data
           .filter((r) => String(r.student_id) === String(studentId))
           .sort((a, b) => {

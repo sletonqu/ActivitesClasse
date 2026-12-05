@@ -150,3 +150,9 @@ CREATE TABLE IF NOT EXISTS results (
   FOREIGN KEY (student_id) REFERENCES students(id),
   FOREIGN KEY (activity_id) REFERENCES activities(id)
 );
+
+CREATE INDEX IF NOT EXISTS idx_results_student_id
+ON results(student_id);
+
+CREATE INDEX IF NOT EXISTS idx_results_activity_id
+ON results(activity_id);

@@ -126,8 +126,9 @@ flowchart TD
    - Séparer en `services/llmClient.js`, `services/sentenceSelector.js` (factoriser `selectBalancedSentencesByEnding` et `selectBalancedSentencesByWord` qui partagent la même logique de round-robin équilibré) et `routes/ai.js` (HTTP uniquement, avec routes statiques `/practice` et `/next` déclarées avant `/:id`).
    - Ajouter des colonnes SQL indexées (nombre de verbes, temps) pour éviter de charger et parser l'intégralité de `generated_sentences` en mémoire à chaque requête.
 
-4. **Filtrage SQL des résultats**
-   - `GET /api/results` ([results.js](../backend/routes/results.js)) renvoie aujourd'hui toute la base avec `game_state`. Ajouter des filtres optionnels (`?classId=`, `?studentId=`, `?activityId=`, `?groupId=`, `?includeGameState=false`).
+4. **[RÉSOLU] Filtrage SQL des résultats**
+   - `GET /api/results` ([results.js](../backend/routes/results.js)) supporte désormais les filtres SQL optionnels validés (`?classId=`, `?studentId=`, `?activityId=`, `?groupId=`, `?includeGameState=false`, ainsi que leurs alias `snake_case`) avec jointure conditionnelle sur `students` et index SQLite sur `results(student_id)` et `results(activity_id)` ([init_db.sql](../backend/init_db.sql), [db.js](../backend/db.js)).
+   - Côté frontend, [dataLoaders.js](../frontend/src/utils/dataLoaders.js) (`fetchResults(filters)`), [ResultsView.jsx](../frontend/src/views/ResultsView.jsx) (`classId` + `includeGameState: false`) et [ResultsManagementPanel.jsx](../frontend/src/components/ResultsManagementPanel.jsx) (`studentId` + `includeGameState: false`) exploitent directement ces filtres pour ne plus rapatrier toute la table ni `game_state`. Couvert par [results.test.js](../backend/routes/results.test.js) et [dataLoaders.test.js](../frontend/src/utils/dataLoaders.test.js).
 
 ---
 
