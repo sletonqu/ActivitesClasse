@@ -1,6 +1,6 @@
 # Audit technique & Feuille de route — *ActivitesClasse*
 
-*Dernière mise à jour : 29 novembre 2026 — intégrant les arbitrages validés pour le cycle CE1–CE2, l'usage hybride TBI local / tablettes via ngrok, la standardisation visuelle et ergonomique des activités sur TBI (1024x768) et la priorité donnée à la stabilisation avant toute mise en production.*
+*Dernière mise à jour : 5 décembre 2026 — intégrant les arbitrages validés pour le cycle CE1–CE2, l'usage hybride TBI local / tablettes via ngrok, la standardisation visuelle et ergonomique des activités sur TBI (1024x768) et la mise en place du suivi d'atelier (Niveau 1).*
 
 Cet audit s'appuie sur l'inspection du code source (backend Express/SQLite, frontend React/Vite/Tailwind, configuration Docker et documentation) et sur l'exécution complète des suites de tests (`72/72` tests backend via `node --test`, `189/189` tests frontend sur `22` fichiers via `vitest run`).
 
@@ -155,7 +155,7 @@ flowchart TD
 ### 5. Tests, Documentation & Environnement Docker
 
 - **Tests backend** (`81/81` passants) : couvrent `ai.js`, `groups.js`, `sqliteDatabase.js`, `cascade_cleanup.test.js`, `export_import.test.js` (round-trip CSV), `students.test.js`, `focusToken.test.js`, `focus.test.js` (isolation ngrok et validité des scores) et `results.test.js` (filtrage SQL et `includeGameState`).
-- **Tests frontend** (`249/249` passants sur `33` fichiers) : suite Vitest enrichie avec `RestrictedRouteGuard`, `networkEnvironment`, `StudentView` (gestion `focusToken`), `WorkshopManagementPanel` (bascule Local / Internet), `dataLoaders`, `useActivityLifecycle`, `activityUtils`, `mathActivitiesLifecycle` et `frenchActivitiesLifecycle`. L'ajout ciblé de `jsdom` + `@testing-library/react` permettra de tester les scénarios de clic complexes.
+- **Tests frontend** (`257/257` passants sur `34` fichiers) : suite Vitest enrichie avec `RestrictedRouteGuard`, `networkEnvironment`, `StudentView` (gestion `focusToken`), `WorkshopManagementPanel` (bascule Local / Internet et suivi d'évolution par élève), `workshopProgress`, `dataLoaders`, `useActivityLifecycle`, `activityUtils`, `mathActivitiesLifecycle` et `frenchActivitiesLifecycle`. L'ajout ciblé de `jsdom` + `@testing-library/react` permettra de tester les scénarios de clic complexes.
 - **Documentation** : synchroniser le `README.md` racine (19 activités mentionnées contre 23 enregistrées dans `ActivityContainer.jsx`).
 - **Docker** : conformément à la décision prise, [frontend/Dockerfile](../frontend/Dockerfile#L10) (`CMD ["npm", "start"]`) reste en mode développement tant que la base n'est pas stabilisée.
 
@@ -165,8 +165,9 @@ flowchart TD
 
 ### 1. Nouvelles pages et fonctionnalités d'atelier (Prioritaires)
 
-1. **Suivi d'atelier en direct (« Live Classroom ») dans `/teacher`**
-   - Tableau temps réel (polling léger 3–5 s ou SSE) montrant pour un atelier/groupe donné l'état de chaque élève sur tablette : *En attente* (QR non ouvert), *En cours* (activité démarrée via un ping léger `POST /api/workshops/heartbeat`), *Terminé (score /20)*. Permet à l'enseignante d'aider immédiatement un élève bloqué sans quitter son bureau ni rafraîchir `/results`.
+1. **[NIVEAU 1 RÉSOLU] Suivi d'atelier en direct (« Live Classroom ») dans `/teacher`**
+   - **Niveau 1 (implémenté)** : dans [WorkshopManagementPanel.jsx](../frontend/src/components/WorkshopManagementPanel.jsx) et [workshopProgress.js](../frontend/src/utils/workshopProgress.js), l'URL brute est remplacée par le suivi d'évolution de chaque élève (statut *En attente* / *Terminé*, frise chronologique des essais/niveaux, tendance `↗/↘`, détail d'essai au clic), un bandeau de synthèse du groupe (KPIs + barre d'avancement), des filtres de période (*Aujourd'hui* / *Cette séance* / *Tout*), de statut et de tri, avec actualisation automatique toutes les 8 s (polling léger sur `/api/results` mis en pause si l'onglet est inactif).
+   - **Niveau 2 (optionnel, à venir)** : détection en direct *Connecté / En cours* via un ping léger (`POST /api/workshops/heartbeat`) et barre de progression en cours d'exercice avant validation finale.
 
 2. **Parcours / Séquences d'ateliers sur tablettes**
    - Possibilité de grouper 2 ou 3 activités ciblées derrière **un seul QR code / lien Focus** (ex. *1. Trier nom/verbe → 2. Trouver le verbe et son infinitif → 3. Conjugaison au présent*). À la validation d'une étape, un bouton « Passer à l'étape suivante » enchaîne directement l'activité suivante sur la tablette sans manipulation complexe pour un élève de CE1–CE2.
@@ -208,6 +209,6 @@ Toutes les propositions détaillées (notamment celles exploitant `WhiteboardRul
    - **[RÉSOLU]** Alléger `TeacherView` et `AdminView` (panneaux autonomes alignés sur les panneaux récents, `ActivityFormFields`, modale de confirmation partagée) ;
    - **[RÉSOLU]** Extraire `useActivityLifecycle` + utilitaires partagés (Mode Focus / Groupe / Démo unifié sur les 19 activités notées, suppression du contournement CSS `.focused-mode-hide-restart`) ; reste à découper `ai.js`.
 3. **Vague 3 — Outils Ateliers Tablettes & Nouvelles activités CE1–CE2** :
-   - Implémenter le **suivi d'atelier en direct**, la **progression participative** et les **parcours séquencés** ;
+   - **[PARTIEL — Niveau 1 RÉSOLU]** Suivi d'atelier en direct (suivi des essais/scores/tendances implémenté ; reste le Niveau 2 *En cours* via heartbeat), puis implémenter la **progression participative** et les **parcours séquencés** ;
    - Développer les prochaines activités priorisées dans [TODO.md](../TODO.md) (*Copie cachée*, *Jeu du ticket de caisse*, *Quadrillage*, *Mesure à la règle*, *Horloge*).
 

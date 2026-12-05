@@ -60,7 +60,9 @@ bouton 'pause' / 'continue'
 
 ## 2. Nouvelles pages & fonctionnalités prioritaires (Ateliers Tablettes & TNI)
 
-- **Suivi d'atelier en direct (Live Classroom)** dans `/teacher` : tableau en temps réel des élèves d'un atelier (En attente / En cours / Terminé + score) pour repérer immédiatement qui bloque sur sa tablette.
+- **[NIVEAU 1 FAIT] Suivi d'atelier en direct (Live Classroom)** dans `/teacher` (`WorkshopManagementPanel`) :
+  - **[FAIT — Niveau 1]** : remplacement de l'URL brute par le suivi par élève (statut *En attente / Terminé*, frise chronologique des scores & niveaux, tendance `↗/↘`, détail d'essai au clic avec résumé et capture), bandeau de synthèse du groupe (KPIs + barre d'avancement), filtres de période (*Aujourd'hui* / *Cette séance* / *Tout*), filtres de statut, tri et rafraîchissement automatique toutes les 8 s (`workshopProgress.js`).
+  - **[À FAIRE — Niveau 2]** : détection en direct *Connecté / En cours* (heartbeat léger côté backend) et barre de progression en cours d'exercice avant validation finale.
 - **Parcours / Séquences d'ateliers** : enchaîner 2 à 3 activités ciblées derrière un même QR code / lien Focus pour éviter les manipulations sur tablette entre deux exercices.
 - **Progression participative en atelier & Classement alternatif** : garder le classement actuel (`LeaderboardPanel`), tout en ajoutant un mode **objectif collectif d'atelier** (jauge participative de classe/groupe) et un mode **progression personnelle** (comparaison avec ses propres essais précédents).
 - **Séparation « Outils de classe » (TNI)** : isoler tableau blanc, sonomètre et future *Copie cachée* dans un tiroir outils dédié, enrichi d'un minuteur visuel et d'un tirage au sort d'élèves.

@@ -13,7 +13,7 @@ Le projet propose trois espaces complémentaires :
 | Espace | URL | Usage principal |
 | --- | --- | --- |
 | `Admin` | `/admin` | Gérer enseignants, classes, activités, imports/exports globaux |
-| `Enseignant` | `/teacher` | Gérer les élèves, groupes, résultats et activités d'une classe |
+| `Enseignant` | `/teacher` | Gérer les élèves, groupes, ateliers (suivi en temps réel et liens Focus), résultats et activités d'une classe |
 | `Élève` | `/` | Choisir une classe, filtrer par groupe, lancer une activité ou un mode démo |
 
 ### Captures d'écran
@@ -134,7 +134,7 @@ VITE_NGROK_PUBLIC_URL=https://mon-tunnel.ngrok-free.app
 docker compose --profile ngrok up -d --build
 ```
 
-3. Dans l'interface Enseignant (`/teacher`), section **Atelier**, basculer sur l'onglet **Tablettes Internet (ngrok)** : les URLs signées sont prêtes à être copiées et poussées vers les tablettes.
+3. Dans l'interface Enseignant (`/teacher`), section **Atelier**, basculer sur l'onglet **Tablettes Internet (ngrok)** : copier ou ouvrir les liens Focus signés par élève et suivre en direct l'évolution de la séance (avancement du groupe, statut *En attente / Terminé*, frise chronologique des essais/niveaux, tendance et rafraîchissement automatique).
 
 > Le domaine de `VITE_NGROK_PUBLIC_URL` est automatiquement ajouté aux hôtes autorisés par le serveur Vite.
 

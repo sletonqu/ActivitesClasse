@@ -12,7 +12,17 @@ describe("WorkshopManagementPanel", () => {
     { id: 20, name: "Groupe Rouge" },
   ];
   const dummyActivities = [
-    { id: 100, title: "Conjugaison", status: "Active" },
+    {
+      id: 100,
+      title: "Conjugaison",
+      status: "Active",
+      content: JSON.stringify({
+        levels: {
+          level1: { label: "Niveau 1" },
+          level2: { label: "Niveau 2" },
+        },
+      }),
+    },
     { id: 101, title: "Fractions", status: "Active" },
   ];
   const dummyStudents = [
@@ -39,7 +49,7 @@ describe("WorkshopManagementPanel", () => {
     expect(html).toContain('<option value="20">Groupe Rouge</option>');
   });
 
-  it("génère les URLs avec le bon group_id par élève et affiche les badges de groupe quand 'Tous les groupes' est sélectionné", () => {
+  it("supprime le bloc URL brute, conserve les actions et affiche les badges de groupe avec 'Tous les groupes'", () => {
     const selectedGroupAll = { id: "ALL", name: "Tous les groupes" };
     const html = renderToStaticMarkup(
       <WorkshopManagementPanel
@@ -54,16 +64,85 @@ describe("WorkshopManagementPanel", () => {
         onSelectGroupId={() => {}}
         onSelectActivityId={() => {}}
         defaultNetworkMode="local"
+        initialResults={[]}
       />
     );
 
     expect(html).toContain("Tous les groupes - Conjugaison");
+    expect(html).not.toContain('id="workshop-management-url-1"');
+    expect(html).not.toContain('id="workshop-management-url-2"');
+    expect(html).toContain('id="workshop-management-actions-1"');
+    expect(html).toContain('id="workshop-management-actions-2"');
+    expect(html).toContain('id="workshop-management-progress-1"');
+    expect(html).toContain('id="workshop-management-progress-2"');
     expect(html).toContain("groupId=10");
     expect(html).toContain("groupId=20");
     expect(html).toContain('id="workshop-management-group-badge-1"');
     expect(html).toContain("Groupe Bleu");
     expect(html).toContain('id="workshop-management-group-badge-2"');
     expect(html).toContain("Groupe Rouge");
+  });
+
+  it("affiche le bandeau de synthèse et l'évolution chronologique des essais par élève", () => {
+    const nowIso1 = new Date().toISOString();
+    const nowIso2 = new Date(Date.now() + 60000).toISOString();
+    const sampleResults = [
+      {
+        id: 501,
+        student_id: 1,
+        activity_id: 100,
+        score: 12,
+        activity_level: "level1",
+        activity_level_label: "Niveau 1",
+        completed_at: nowIso1,
+      },
+      {
+        id: 502,
+        student_id: 1,
+        activity_id: 100,
+        score: 18,
+        activity_level: "level2",
+        activity_level_label: "Niveau 2",
+        completed_at: nowIso2,
+      },
+    ];
+
+    const html = renderToStaticMarkup(
+      <WorkshopManagementPanel
+        selectedClass={dummyClass}
+        selectedGroup={{ id: "ALL", name: "Tous les groupes" }}
+        selectedActivity={dummyActivities[0]}
+        groupStudents={dummyStudents}
+        groups={dummyGroups}
+        activities={dummyActivities}
+        selectedGroupId="ALL"
+        selectedActivityId="100"
+        onSelectGroupId={() => {}}
+        onSelectActivityId={() => {}}
+        defaultNetworkMode="local"
+        initialResults={sampleResults}
+        initialPeriodFilter="all"
+      />
+    );
+
+    expect(html).toContain('id="workshop-management-summary"');
+    expect(html).toContain("Terminés : 1/2");
+    expect(html).toContain("En attente : 1");
+    expect(html).toContain("2 essais");
+    expect(html).toContain("Moy. actuelle : 18/20");
+
+    // Élève 1 : Terminé, frise N1 12/20 -> N2 18/20 et tendance +6
+    expect(html).toContain('id="workshop-management-timeline-1"');
+    expect(html).toContain("N1 ·");
+    expect(html).toContain("12/20");
+    expect(html).toContain("N2 ·");
+    expect(html).toContain("18/20");
+    expect(html).toContain('id="workshop-management-trend-1"');
+    expect(html).toContain("↗ +6");
+
+    // Élève 2 : En attente
+    expect(html).toContain('id="workshop-management-status-badge-2"');
+    expect(html).toContain("Aucun essai sur la période");
   });
 
   it("n'affiche pas les badges de groupe lorsqu'un groupe individuel est sélectionné", () => {
@@ -82,6 +161,7 @@ describe("WorkshopManagementPanel", () => {
         onSelectGroupId={() => {}}
         onSelectActivityId={() => {}}
         defaultNetworkMode="local"
+        initialResults={[]}
       />
     );
 
@@ -104,6 +184,7 @@ describe("WorkshopManagementPanel", () => {
         selectedActivityId="100"
         onSelectGroupId={() => {}}
         onSelectActivityId={() => {}}
+        initialResults={[]}
       />
     );
 
@@ -152,6 +233,7 @@ describe("WorkshopManagementPanel", () => {
         initialGroupId="10"
         initialActivityId="100"
         defaultNetworkMode="local"
+        initialResults={[]}
       />
     );
 
@@ -161,4 +243,3 @@ describe("WorkshopManagementPanel", () => {
     expect(html).not.toContain("Bob Martin");
   });
 });
-
