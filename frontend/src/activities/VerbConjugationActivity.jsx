@@ -7,12 +7,14 @@ import ActivitySummaryCard from "../components/ActivitySummaryCard";
 import PlacementDropZone from "../components/PlacementDropZone";
 import PlacementTileButton from "../components/PlacementTileButton";
 import useAutoDismissMessage from "../hooks/useAutoDismissMessage";
+import useActivityLifecycle from "../hooks/useActivityLifecycle";
 import useSlotPoolPlacement from "../hooks/useSlotPoolPlacement";
 import { API_URL } from "../config/api";
 import {
+  buildConfiguredLevels,
   getSafeDisplayText,
-  handleRoundRestart,
   parseActivityContent,
+  shuffleArray,
 } from "../utils/activityUtils";
 import { defaultVerbConjugationActivityContent } from "./defaults/VerbConjugationActivity.defaults";
 
@@ -591,15 +593,6 @@ export function isAnswerCorrect(userText, expectedText, target, options = {}) {
   return false;
 }
 
-function shuffleArray(array) {
-  const result = [...array];
-  for (let i = result.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [result[i], result[j]] = [result[j], result[i]];
-  }
-  return result;
-}
-
 function shuffleDistinct(array) {
   if (array.length <= 1) return [...array];
   const shuffled = shuffleArray(array);
@@ -690,17 +683,19 @@ const VerbConjugationActivity = ({
   onComplete,
   allStudentsCompleted = false,
   onResetStudentRound,
+  isFocusedMode = false,
 }) => {
   const parsedContent = useMemo(() => parseActivityContent(content), [content]);
   const defaultLevels = defaultVerbConjugationActivityContent.levels;
 
   const configuredLevels = useMemo(
-    () => ({
-      level1: normalizeLevelRule(parsedContent?.levels?.level1, defaultLevels.level1, parsedContent),
-      level2: normalizeLevelRule(parsedContent?.levels?.level2, defaultLevels.level2, parsedContent),
-      level3: normalizeLevelRule(parsedContent?.levels?.level3, defaultLevels.level3, parsedContent),
-      level4: normalizeLevelRule(parsedContent?.levels?.level4, defaultLevels.level4, parsedContent),
-    }),
+    () =>
+      buildConfiguredLevels(
+        parsedContent?.levels,
+        defaultLevels,
+        (sourceRule, fallbackRule) =>
+          normalizeLevelRule(sourceRule, fallbackRule, parsedContent)
+      ),
     [parsedContent, defaultLevels]
   );
 
@@ -778,7 +773,23 @@ const VerbConjugationActivity = ({
 
   const target = currentRule.target;
   const isInputMode = currentRule.mode === "input";
-  const restartLocked = Boolean(student) && finished && !allStudentsCompleted;
+  const totalSlots = rows.length;
+  const answeredCount = isInputMode
+    ? rows.filter((r) => Boolean((inputAnswers[r.id] || "").trim())).length
+    : Object.keys(assignments).length;
+  const progressPercent = totalSlots > 0 ? Math.round((answeredCount / totalSlots) * 100) : 0;
+  const allAnswered = answeredCount === totalSlots && totalSlots > 0;
+  const isLevelStarted = answeredCount > 0 || finished;
+  const { isLevelLocked, isRestartDisabled, restartTitle, runRestart } =
+    useActivityLifecycle({
+      student,
+      isFocusedMode,
+      allStudentsCompleted,
+      onResetStudentRound,
+      isLevelStarted,
+      finished,
+      defaultRestartTitle: "Recommencer la conjugaison",
+    });
   const isFirstGroup = isFirstGroupVerb(currentRule.verb);
   const displayVerbName =
     (isFirstGroup
@@ -936,7 +947,7 @@ const VerbConjugationActivity = ({
   }, [currentLevel, currentRule, activeVerb, availableVerbs, getRoundSignature, initRound]);
 
   const handleSelectLevel = (levelKey) => {
-    if (levelKey === currentLevel) return;
+    if (isLevelLocked || levelKey === currentLevel) return;
     setCurrentLevel(levelKey);
   };
 
@@ -982,14 +993,6 @@ const VerbConjugationActivity = ({
     if (finished || isInputMode) return;
     dropToPool();
   };
-
-  // Progression
-  const totalSlots = rows.length;
-  const answeredCount = isInputMode
-    ? rows.filter((r) => Boolean((inputAnswers[r.id] || "").trim())).length
-    : Object.keys(assignments).length;
-  const progressPercent = totalSlots > 0 ? Math.round((answeredCount / totalSlots) * 100) : 0;
-  const allAnswered = answeredCount === totalSlots && totalSlots > 0;
 
   // Validation
   const handleValidate = () => {
@@ -1076,20 +1079,23 @@ const VerbConjugationActivity = ({
   };
 
   const handleRestart = () => {
-    if (handleRoundRestart(allStudentsCompleted, onResetStudentRound)) {
+    if (isRestartDisabled) {
       return;
     }
-    if (
-      isFirstGroupVerb(currentRule.verb) &&
-      (currentRule.verb === "verbe 1er groupe" || isGenericFirstGroupVerb(currentRule.verb))
-    ) {
-      const nextVerb = pickRandomVerb(availableVerbs, activeVerb);
-      setActiveVerb(nextVerb);
-      lastLoadedSignatureRef.current = getRoundSignature(currentLevel, currentRule, nextVerb);
-      initRound(currentRule.verb, currentRule, nextVerb);
-    } else {
-      initRound(currentRule.verb, currentRule, activeVerb);
-    }
+
+    runRestart(() => {
+      if (
+        isFirstGroupVerb(currentRule.verb) &&
+        (currentRule.verb === "verbe 1er groupe" || isGenericFirstGroupVerb(currentRule.verb))
+      ) {
+        const nextVerb = pickRandomVerb(availableVerbs, activeVerb);
+        setActiveVerb(nextVerb);
+        lastLoadedSignatureRef.current = getRoundSignature(currentLevel, currentRule, nextVerb);
+        initRound(currentRule.verb, currentRule, nextVerb);
+      } else {
+        initRound(currentRule.verb, currentRule, activeVerb);
+      }
+    });
   };
 
   const tenseMeta = getTenseMeta(currentRule.tense);
@@ -1129,7 +1135,9 @@ const VerbConjugationActivity = ({
         levels={ALLOWED_LEVEL_KEYS.map((key) => ({
           key,
           label: configuredLevels[key].label,
+          disabled: isLevelLocked,
         }))}
+        disableAllLevels={isLevelLocked}
         currentLevel={currentLevel}
         onSelectLevel={handleSelectLevel}
         getLevelButtonId={(k) => `verb-conjugation-level-${k}`}
@@ -1635,7 +1643,7 @@ const VerbConjugationActivity = ({
             ? {
               id: "verb-conjugation-validate-button",
               onClick: handleValidate,
-              disabled: finished,
+              disabled: finished || !allAnswered,
               ariaLabel: "Valider mes réponses",
               title: "Valider mes réponses",
               icon: "✓",
@@ -1646,9 +1654,9 @@ const VerbConjugationActivity = ({
           {
             id: "verb-conjugation-restart-button",
             onClick: handleRestart,
-            disabled: restartLocked,
-            ariaLabel: "Recommencer la conjugaison",
-            title: "Recommencer",
+            disabled: isRestartDisabled,
+            ariaLabel: restartTitle,
+            title: restartTitle,
             icon: "↻",
             srText: "Recommencer",
             variant: allStudentsCompleted ? "warning" : "restart",

@@ -326,10 +326,6 @@ body {
   margin-top: 0.5rem !important;
 }
 
-#student-view-activity-panel.focused-mode-hide-restart button[id$="restart-button"] {
-  display: none !important;
-}
-
 h1 {
   color: #2d3a4b;
 }

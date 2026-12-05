@@ -5,16 +5,19 @@ import ActivitySummaryCard from "../components/ActivitySummaryCard";
 import ActivityActionsBar from "../components/ActivityActionsBar";
 import ActivityFeedbackMessage from "../components/ActivityFeedbackMessage";
 import useAutoDismissMessage from "../hooks/useAutoDismissMessage";
+import useActivityLifecycle from "../hooks/useActivityLifecycle";
 import {
   parseActivityContent,
   getSafeDisplayText,
   parsePositiveInt,
-  handleRoundRestart,
+  shuffleArray,
+  getConfiguredLevelKeys,
+  buildConfiguredLevels,
 } from "../utils/activityUtils";
 import { API_URL } from "../config/api";
 import { defaultFindVerbAndInfinitiveActivityContent } from "./defaults/FindVerbAndInfinitiveActivity.defaults";
 
-export { defaultFindVerbAndInfinitiveActivityContent };
+export { defaultFindVerbAndInfinitiveActivityContent, shuffleArray };
 
 const ALLOWED_LEVEL_KEYS = ["level1", "level2", "level3"];
 
@@ -68,15 +71,6 @@ export function buildSentenceRound(sentenceEntry, index) {
     tokens,
     verbs,
   };
-}
-
-export function shuffleArray(array) {
-  const copy = [...array];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
 }
 
 export function applyTokenClick({
@@ -167,24 +161,13 @@ const FindVerbAndInfinitiveActivity = ({
   );
   const defaultLevels = defaultFindVerbAndInfinitiveActivityContent.levels;
 
-  const configuredLevelKeys = useMemo(() => {
-    const parsedLevels = parsedContent?.levels;
-    if (!parsedLevels || typeof parsedLevels !== "object") {
-      return ALLOWED_LEVEL_KEYS;
-    }
-    const keys = ALLOWED_LEVEL_KEYS.filter((levelKey) => {
-      const levelRule = parsedLevels[levelKey];
-      return levelRule && typeof levelRule === "object";
-    });
-    return keys.length > 0 ? keys : ALLOWED_LEVEL_KEYS;
-  }, [parsedContent]);
+  const configuredLevelKeys = useMemo(
+    () => getConfiguredLevelKeys(parsedContent?.levels, ALLOWED_LEVEL_KEYS),
+    [parsedContent]
+  );
 
   const configuredLevels = useMemo(
-    () => ({
-      level1: normalizeLevelRule(parsedContent?.levels?.level1, defaultLevels.level1),
-      level2: normalizeLevelRule(parsedContent?.levels?.level2, defaultLevels.level2),
-      level3: normalizeLevelRule(parsedContent?.levels?.level3, defaultLevels.level3),
-    }),
+    () => buildConfiguredLevels(parsedContent?.levels, defaultLevels, normalizeLevelRule),
     [parsedContent, defaultLevels]
   );
 
@@ -235,10 +218,6 @@ const FindVerbAndInfinitiveActivity = ({
 
   const currentSentence = sentenceRounds[currentSentenceIndex] || null;
 
-  const isDemoMode = !student;
-  const isFocusMode = Boolean(isFocusedMode);
-  const isGroupStudentMode = Boolean(student) && !isFocusMode;
-
   const progressPercent =
     sentenceRounds.length > 0
       ? Math.round(
@@ -265,28 +244,23 @@ const FindVerbAndInfinitiveActivity = ({
       (val) => typeof val === "string" && val.trim().length > 0
     );
 
-  const isLevelLocked = isDemoMode
-    ? false
-    : isGroupStudentMode
-      ? isLevelStarted || finished
-      : !finished && isLevelStarted;
-
-  let isRestartDisabled = false;
-  if (loadingSentences) {
-    isRestartDisabled = true;
-  } else if (isDemoMode) {
-    isRestartDisabled = false;
-  } else if (isGroupStudentMode) {
-    isRestartDisabled = !allStudentsCompleted;
-  } else if (isFocusMode) {
-    isRestartDisabled = !finished;
-  }
-
-  const restartTitle = isGroupStudentMode && finished && !allStudentsCompleted
-    ? "En attente que tous les élèves terminent..."
-    : allStudentsCompleted && student
-      ? "Recommencer et réinitialiser la liste des élèves"
-      : "Recommencer avec d'autres phrases";
+  const {
+    isDemoMode,
+    isFocusMode,
+    isLevelLocked,
+    isRestartDisabled,
+    restartTitle,
+    runRestart,
+  } = useActivityLifecycle({
+    student,
+    isFocusedMode,
+    allStudentsCompleted,
+    onResetStudentRound,
+    isLevelStarted,
+    finished,
+    loading: loadingSentences,
+    defaultRestartTitle: "Recommencer avec d'autres phrases",
+  });
 
   const isAnswerReady =
     !roundFinished &&
@@ -704,19 +678,15 @@ const FindVerbAndInfinitiveActivity = ({
   };
 
   const handleRestart = () => {
-    if (isRestartDisabled) {
-      return;
-    }
-    if (handleRoundRestart(allStudentsCompleted, onResetStudentRound)) {
-      return;
-    }
-    loadSentencesForLevel(currentLevel);
+    runRestart(() => {
+      loadSentencesForLevel(currentLevel);
+    });
   };
 
   return (
     <div
       id="find-verb-infinitive-activity"
-      className="mx-auto flex w-full max-w-4xl flex-col space-y-4 p-2 sm:space-y-6 sm:p-4"
+      className="mx-auto flex w-full max-w-full flex-col space-y-4 p-2 sm:space-y-6 sm:p-4"
     >
       <ActivityHero
         idPrefix="find-verb-infinitive"

@@ -7,11 +7,11 @@ import ActivityFeedbackMessage from "../components/ActivityFeedbackMessage";
 import VocabularyProgressBadge from "../components/VocabularyProgressBadge";
 import { resolveVocabularyImageUrl } from "../components/VocabularyImagePreview";
 import useAutoDismissMessage from "../hooks/useAutoDismissMessage";
+import useActivityLifecycle from "../hooks/useActivityLifecycle";
 import {
   parseActivityContent,
   getSafeDisplayText,
   parsePositiveInt,
-  handleRoundRestart,
 } from "../utils/activityUtils";
 import { API_URL } from "../config/api";
 import { defaultVocabularyLearningActivityContent } from "./defaults/VocabularyLearningActivity.defaults";
@@ -506,36 +506,25 @@ const VocabularyLearningActivity = ({
 
   const lastLoadSignatureRef = useRef("");
 
-  const isDemoMode = !student;
-  const isFocusMode = Boolean(isFocusedMode);
-  const isGroupStudentMode = Boolean(student) && !isFocusMode;
-
   const isLevelStarted =
     currentWordIndex > 0 || currentStepIndex > 0 || hasInteracted || finished;
 
-  const isLevelLocked = isDemoMode
-    ? false
-    : isGroupStudentMode
-      ? isLevelStarted || finished
-      : !finished && isLevelStarted;
-
-  let isRestartDisabled = false;
-  if (loading) {
-    isRestartDisabled = true;
-  } else if (isDemoMode) {
-    isRestartDisabled = false;
-  } else if (isGroupStudentMode) {
-    isRestartDisabled = !allStudentsCompleted;
-  } else if (isFocusMode) {
-    isRestartDisabled = !finished;
-  }
-
-  const restartTitle =
-    isGroupStudentMode && finished && !allStudentsCompleted
-      ? "En attente que tous les élèves terminent..."
-      : allStudentsCompleted && student
-        ? "Recommencer et réinitialiser la liste des élèves"
-        : "Recommencer avec une nouvelle session";
+  const {
+    isDemoMode,
+    isLevelLocked,
+    isRestartDisabled,
+    restartTitle,
+    runRestart,
+  } = useActivityLifecycle({
+    student,
+    isFocusedMode,
+    allStudentsCompleted,
+    onResetStudentRound,
+    isLevelStarted,
+    finished,
+    loading,
+    defaultRestartTitle: "Recommencer avec une nouvelle session",
+  });
 
   const resetSessionState = useCallback((wordsToUse, upToDatePayload = null) => {
     setSessionWords(wordsToUse);
@@ -865,14 +854,10 @@ const VocabularyLearningActivity = ({
   };
 
   const handleRestart = () => {
-    if (isRestartDisabled) {
-      return;
-    }
-    if (handleRoundRestart(allStudentsCompleted, onResetStudentRound)) {
-      return;
-    }
-    lastLoadSignatureRef.current = "";
-    void loadSessionForLevel(currentLevel, false);
+    runRestart(() => {
+      lastLoadSignatureRef.current = "";
+      void loadSessionForLevel(currentLevel, false);
+    });
   };
 
   const handleSelectLevel = (levelKey) => {

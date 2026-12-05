@@ -6,14 +6,16 @@ import ActivitySummaryCard from "../components/ActivitySummaryCard";
 import PlacementDropZone from "../components/PlacementDropZone";
 import PlacementTileButton from "../components/PlacementTileButton";
 import useSlotPoolPlacement from "../hooks/useSlotPoolPlacement";
+import useActivityLifecycle from "../hooks/useActivityLifecycle";
 import {
+  buildConfiguredLevels,
   formatNumberWithThousandsSpace,
   getSafeDisplayText,
-  handleRoundRestart,
+  normalizeMinMaxRange,
   parseActivityContent,
-  parseIntWithFallback,
   parsePositiveInt,
   randomRotation,
+  shuffleArray,
 } from "../utils/activityUtils";
 import { defaultSortNumbersActivityContent } from "./defaults/SortNumbersActivity.defaults";
 
@@ -46,15 +48,6 @@ const SLOT_THEME = {
   panel: "border-slate-200 bg-slate-50",
   activePanel: "border-sky-400 bg-sky-50 shadow-xs",
 };
-
-function shuffle(array) {
-  const arr = array.slice();
-  for (let i = arr.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
-}
 
 function generateUniqueRandomNumbers(count, min, max) {
   const safeCount = Math.max(1, count);
@@ -96,21 +89,17 @@ function normalizeLevelRule(rule, fallbackRule) {
   const source = rule && typeof rule === "object" ? rule : {};
 
   const fallbackCount = parsePositiveInt(fallbackRule.count, 5);
-  const fallbackMin = parseIntWithFallback(fallbackRule.min, 1);
-  const fallbackMax = parseIntWithFallback(fallbackRule.max, 99);
-
   let count = parsePositiveInt(source.count, fallbackCount);
-  const min = parseIntWithFallback(source.min, fallbackMin);
-  const max = parseIntWithFallback(source.max, fallbackMax);
+  const { min, max } = normalizeMinMaxRange(source, fallbackRule);
 
-  const rangeSize = Math.max(1, Math.abs(max - min) + 1);
+  const rangeSize = Math.max(1, max - min + 1);
   if (count > rangeSize) count = rangeSize;
 
   return {
     label: source.label || fallbackRule.label,
     count,
-    min: Math.min(min, max),
-    max: Math.max(min, max),
+    min,
+    max,
     order: normalizeSortOrder(
       source.order ?? source.sortOrder ?? source.direction,
       fallbackRule.order ?? fallbackRule.sortOrder ?? "asc"
@@ -124,15 +113,15 @@ const SortNumbersActivity = ({
   onComplete,
   allStudentsCompleted = false,
   onResetStudentRound,
+  isFocusedMode = false,
 }) => {
   const parsedContent = useMemo(() => parseActivityContent(content), [content]);
   const defaultLevels = defaultSortNumbersActivityContent.levels;
 
-  const configuredLevels = {
-    level1: normalizeLevelRule(parsedContent?.levels?.level1, defaultLevels.level1),
-    level2: normalizeLevelRule(parsedContent?.levels?.level2, defaultLevels.level2),
-    level3: normalizeLevelRule(parsedContent?.levels?.level3, defaultLevels.level3),
-  };
+  const configuredLevels = useMemo(
+    () => buildConfiguredLevels(parsedContent?.levels, defaultLevels, normalizeLevelRule),
+    [parsedContent, defaultLevels]
+  );
 
   const allowedLevelKeys = ["level1", "level2", "level3"];
   const initialLevel = allowedLevelKeys.includes(parsedContent?.defaultLevel)
@@ -148,8 +137,8 @@ const SortNumbersActivity = ({
       : [];
 
     const values = configuredNumbers.length > 0
-      ? shuffle(configuredNumbers)
-      : shuffle(generateUniqueRandomNumbers(level.count, level.min, level.max));
+      ? shuffleArray(configuredNumbers)
+      : shuffleArray(generateUniqueRandomNumbers(level.count, level.min, level.max));
 
     return buildNumberTiles(values);
   };
@@ -179,7 +168,6 @@ const SortNumbersActivity = ({
     disabled: finished,
   });
 
-  const restartLocked = Boolean(student) && finished && !allStudentsCompleted;
   const currentLevelRule = configuredLevels[currentLevel] || configuredLevels.level1;
   const currentSortOrder = normalizeSortOrder(currentLevelRule.order, "asc");
   const fallbackTitle = currentSortOrder === "desc"
@@ -211,6 +199,21 @@ const SortNumbersActivity = ({
   const progressPercent = totalSlots > 0 ? Math.round((answeredCount / totalSlots) * 100) : 0;
   const allAssigned = slotIndexes.every((slotIndex) => assignments[slotIndex] !== undefined);
   const selectedTile = activePlacement?.item || null;
+  const isLevelStarted = answeredCount > 0 || Boolean(activePlacement) || finished;
+  const {
+    isLevelLocked,
+    isRestartDisabled,
+    restartTitle,
+    runRestart,
+  } = useActivityLifecycle({
+    student,
+    isFocusedMode,
+    allStudentsCompleted,
+    onResetStudentRound,
+    isLevelStarted,
+    finished,
+    defaultRestartTitle: "Recommencer",
+  });
 
   const resetForLevel = (levelKey) => {
     const nextTiles = buildTilesForLevel(levelKey);
@@ -275,15 +278,13 @@ const SortNumbersActivity = ({
   };
 
   const handleRestart = () => {
-    if (handleRoundRestart(allStudentsCompleted, onResetStudentRound)) {
-      return;
-    }
-
-    resetForLevel(currentLevel);
+    runRestart(() => {
+      resetForLevel(currentLevel);
+    });
   };
 
   const handleSelectLevel = (levelKey) => {
-    if (finished) return;
+    if (isLevelLocked) return;
     setCurrentLevel(levelKey);
     resetForLevel(levelKey);
   };
@@ -321,7 +322,7 @@ const SortNumbersActivity = ({
         currentLevel={currentLevel}
         onSelectLevel={handleSelectLevel}
         getLevelButtonId={(levelKey) => `sort-numbers-bouton-${levelKey}`}
-        disableAllLevels={finished}
+        disableAllLevels={isLevelLocked}
         instructionClassName="block w-full text-sm text-slate-800 sm:text-base"
       />
 
@@ -502,9 +503,9 @@ const SortNumbersActivity = ({
           {
             id: "sort-numbers-restart-button",
             onClick: handleRestart,
-            disabled: restartLocked || !finished,
-            ariaLabel: "Recommencer",
-            title: "Recommencer",
+            disabled: isRestartDisabled,
+            ariaLabel: restartTitle,
+            title: restartTitle,
             icon: "↻",
             srText: "Recommencer",
             variant: allStudentsCompleted ? "warning" : "restart",

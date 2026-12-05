@@ -8,9 +8,10 @@ import PlacementDropZone from "../components/PlacementDropZone";
 import PlacementTileButton from "../components/PlacementTileButton";
 import { API_URL } from "../config/api";
 import useHybridPlacementInteraction from "../hooks/useHybridPlacementInteraction";
+import useActivityLifecycle from "../hooks/useActivityLifecycle";
 import {
+  buildConfiguredLevels,
   getSafeDisplayText,
-  handleRoundRestart,
   parseActivityContent,
   parsePositiveInt,
 } from "../utils/activityUtils";
@@ -280,17 +281,14 @@ const SentenceWordClassificationActivity = ({
   onComplete,
   allStudentsCompleted = false,
   onResetStudentRound,
+  isFocusedMode = false,
 }) => {
   const parsedContent = useMemo(() => parseActivityContent(content), [content]);
   const defaultLevels = defaultSentenceWordClassificationActivityContent.levels;
 
   const configuredLevels = useMemo(
-    () => ({
-      level1: normalizeLevelRule(parsedContent?.levels?.level1, defaultLevels.level1),
-      level2: normalizeLevelRule(parsedContent?.levels?.level2, defaultLevels.level2),
-      level3: normalizeLevelRule(parsedContent?.levels?.level3, defaultLevels.level3),
-    }),
-    [parsedContent]
+    () => buildConfiguredLevels(parsedContent?.levels, defaultLevels, normalizeLevelRule),
+    [parsedContent, defaultLevels]
   );
 
   const initialLevel = ALLOWED_LEVEL_KEYS.includes(parsedContent?.defaultLevel)
@@ -322,7 +320,23 @@ const SentenceWordClassificationActivity = ({
 
   const currentLevelRule = configuredLevels[currentLevel] || configuredLevels.level1;
   const currentSentence = sentenceRounds[currentSentenceIndex] || null;
-  const restartLocked = Boolean(student) && finished && !allStudentsCompleted;
+  const isLevelStarted =
+    processedCount > 0 || currentSentenceIndex > 0 || Boolean(selectedItemId) || finished;
+  const {
+    isLevelLocked,
+    isRestartDisabled,
+    restartTitle,
+    runRestart,
+  } = useActivityLifecycle({
+    student,
+    isFocusedMode,
+    allStudentsCompleted,
+    onResetStudentRound,
+    isLevelStarted,
+    finished,
+    loading: loadingSentences,
+    defaultRestartTitle: "Recommencer avec d'autres phrases",
+  });
   const totalClassifiableWords = useMemo(
     () => sentenceRounds.reduce((total, sentence) => total + sentence.wordsToClassify.length, 0),
     [sentenceRounds]
@@ -529,7 +543,7 @@ const SentenceWordClassificationActivity = ({
   };
 
   const handleSelectLevel = (levelKey) => {
-    if (loadingSentences) {
+    if (loadingSentences || isLevelLocked) {
       return;
     }
 
@@ -537,11 +551,9 @@ const SentenceWordClassificationActivity = ({
   };
 
   const handleRestart = () => {
-    if (handleRoundRestart(allStudentsCompleted, onResetStudentRound)) {
-      return;
-    }
-
-    loadSentencesForLevel(currentLevel);
+    runRestart(() => {
+      loadSentencesForLevel(currentLevel);
+    });
   };
 
   return (
@@ -565,8 +577,9 @@ const SentenceWordClassificationActivity = ({
         levels={ALLOWED_LEVEL_KEYS.map((levelKey) => ({
           key: levelKey,
           label: configuredLevels[levelKey].label,
-          disabled: loadingSentences,
+          disabled: loadingSentences || isLevelLocked,
         }))}
+        disableAllLevels={loadingSentences || isLevelLocked}
         currentLevel={currentLevel}
         onSelectLevel={handleSelectLevel}
         getLevelButtonId={(levelKey) => `sentence-word-classification-level-${levelKey}`}
@@ -794,9 +807,9 @@ const SentenceWordClassificationActivity = ({
           {
             id: "sentence-word-classification-restart-button",
             onClick: handleRestart,
-            disabled: loadingSentences || restartLocked || !finished,
-            ariaLabel: "Recommencer avec d'autres phrases",
-            title: "Recommencer avec d'autres phrases",
+            disabled: isRestartDisabled,
+            ariaLabel: restartTitle,
+            title: restartTitle,
             icon: "↻",
             srText: "Recommencer avec d'autres phrases",
             variant: allStudentsCompleted ? "warning" : "restart",

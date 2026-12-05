@@ -4,11 +4,11 @@ import ActivityActionsBar from "../components/ActivityActionsBar";
 import ActivityStatus from "../components/ActivityStatus";
 import ActivitySummaryCard from "../components/ActivitySummaryCard";
 import FloatingNumberPad from "../components/FloatingNumberPad";
+import useActivityLifecycle from "../hooks/useActivityLifecycle";
 import {
   getSafeDisplayText,
-  handleRoundRestart,
+  normalizeMinMaxRange,
   parseActivityContent,
-  parseIntWithFallback,
   parsePositiveInt,
 } from "../utils/activityUtils";
 import { defaultColumnOperationActivityContent } from "./defaults/ColumnOperationActivity.defaults";
@@ -79,8 +79,7 @@ const COLORS = {
 function normalizeLevelRule(rule, fallbackRule) {
   const source = rule && typeof rule === "object" ? rule : {};
 
-  const min = parseIntWithFallback(source.min, parseIntWithFallback(fallbackRule.min, 10));
-  const max = parseIntWithFallback(source.max, parseIntWithFallback(fallbackRule.max, 99));
+  const { min, max } = normalizeMinMaxRange(source, fallbackRule, { defaultMin: 10, defaultMax: 99 });
   const step = parsePositiveInt(source.step, parsePositiveInt(fallbackRule.step, 1));
   const prefilled = source.prefilled !== undefined ? Boolean(source.prefilled) : Boolean(fallbackRule.prefilled);
   const requireCarry = source.requireCarry !== undefined ? Boolean(source.requireCarry) : Boolean(fallbackRule.requireCarry);
@@ -88,8 +87,8 @@ function normalizeLevelRule(rule, fallbackRule) {
   return {
     label: source.label || fallbackRule.label,
     skill: source.skill ?? fallbackRule.skill,
-    min: Math.min(min, max),
-    max: Math.max(min, max),
+    min,
+    max,
     step,
     prefilled,
     requireCarry,
@@ -212,6 +211,7 @@ const ColumnOperationActivity = ({
   onComplete,
   allStudentsCompleted = false,
   onResetStudentRound,
+  isFocusedMode = false,
 }) => {
   const parsedContent = useMemo(() => parseActivityContent(content), [content]);
   const defaultLevels = defaultColumnOperationActivityContent.levels;
@@ -457,18 +457,6 @@ const ColumnOperationActivity = ({
     setActiveInput(null);
   };
 
-  const handleRestart = () => {
-    if (handleRoundRestart(allStudentsCompleted, onResetStudentRound)) return;
-    resetForLevel(currentLevel);
-  };
-
-  const handleSelectLevel = (levelKey) => {
-    setCurrentLevel(levelKey);
-    resetForLevel(levelKey);
-  };
-
-  const restartLocked = Boolean(student) && finished && !allStudentsCompleted;
-
   /* ─── progress ─── */
   const totalFields = (() => {
     let count = cols; // result fields
@@ -491,6 +479,38 @@ const ColumnOperationActivity = ({
     return count;
   })();
   const progressPercent = totalFields > 0 ? Math.round((filledFields / totalFields) * 100) : 0;
+
+  const hasCarryInput = Object.keys(answers).some(
+    (key) => key.startsWith("carry") && answers[key] !== ""
+  );
+  const isLevelStarted = filledFields > 0 || hasCarryInput || activeInput !== null || finished;
+
+  const {
+    isLevelLocked,
+    isRestartDisabled,
+    restartTitle,
+    runRestart,
+  } = useActivityLifecycle({
+    student,
+    isFocusedMode,
+    allStudentsCompleted,
+    onResetStudentRound,
+    isLevelStarted,
+    finished,
+    defaultRestartTitle: "Recommencer",
+  });
+
+  const handleRestart = () => {
+    runRestart(() => {
+      resetForLevel(currentLevel);
+    });
+  };
+
+  const handleSelectLevel = (levelKey) => {
+    if (isLevelLocked) return;
+    setCurrentLevel(levelKey);
+    resetForLevel(levelKey);
+  };
 
   /* ─── column color helper ─── */
   const getColumnColor = (colIndex) => {
@@ -610,7 +630,7 @@ const ColumnOperationActivity = ({
         currentLevel={currentLevel}
         onSelectLevel={handleSelectLevel}
         getLevelButtonId={(levelKey) => `column-addition-bouton-${levelKey}`}
-        disableAllLevels={finished}
+        disableAllLevels={isLevelLocked}
         instructionClassName="block w-full text-sm text-slate-800 sm:text-base"
       />
 
@@ -745,7 +765,7 @@ const ColumnOperationActivity = ({
           title="Activité terminée"
           message={
             score === 20
-              ? `Bravo, l'${operation === "soustraction" ? "soustraction" : "addition"} est correctement posée !`
+              ? `Bravo, ${operation === "soustraction" ? "la soustraction" : "l'addition"} est correctement posée !`
               : "Observe la correction et réessaie."
           }
           score={score}
@@ -774,9 +794,9 @@ const ColumnOperationActivity = ({
           {
             id: "column-addition-restart-button",
             onClick: handleRestart,
-            disabled: restartLocked || !finished,
-            ariaLabel: "Recommencer",
-            title: "Recommencer",
+            disabled: isRestartDisabled,
+            ariaLabel: restartTitle,
+            title: restartTitle,
             icon: "↻",
             srText: "Recommencer",
             variant: allStudentsCompleted ? "warning" : "restart",

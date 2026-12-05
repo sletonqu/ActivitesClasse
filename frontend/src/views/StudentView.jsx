@@ -372,9 +372,6 @@ const StudentView = () => {
       && filteredStudents.length > 0
       && filteredStudents.every((student) => scoresByStudentId[student.id] !== undefined);
 
-  const focusedActivityCompleted =
-    Boolean(selectedStudent) && scoresByStudentId[selectedStudent.id] !== undefined;
-
   const handleResetStudentRound = () => {
     if (isFocusedMode) {
       if (!selectedStudent) {
@@ -872,7 +869,7 @@ const StudentView = () => {
 
           <div
             id="student-view-activity-panel"
-            className={`w-full min-w-0 ${headerCollapsed ? "flex-1 flex flex-col h-full" : ""} ${isFocusedMode && !focusedActivityCompleted ? "focused-mode-hide-restart" : ""}`}
+            className={`w-full min-w-0 ${headerCollapsed ? "flex-1 flex flex-col h-full" : ""}`}
           >
             {isFocusedMode && focusedModeError ? (
               <div id="student-focused-mode-error" className="rounded-xl bg-red-50 p-4 text-red-700 shadow-sm border border-red-200">

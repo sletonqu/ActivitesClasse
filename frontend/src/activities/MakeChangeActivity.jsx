@@ -1,11 +1,14 @@
 import React, { useMemo, useRef, useState } from "react";
 import ActivityHero from "../components/ActivityHero";
 import ActivityActionsBar from "../components/ActivityActionsBar";
+import ActivityStatus from "../components/ActivityStatus";
 import ActivitySummaryCard from "../components/ActivitySummaryCard";
 import FloatingNumberPad from "../components/FloatingNumberPad";
+import useActivityLifecycle from "../hooks/useActivityLifecycle";
 import {
+  buildConfiguredLevels,
   getSafeDisplayText,
-  handleRoundRestart,
+  normalizeMinMaxRange,
   parseActivityContent,
   parseIntWithFallback,
 } from "../utils/activityUtils";
@@ -33,16 +36,12 @@ const AVAILABLE_MONEY = [
 
 function normalizeLevelRule(rule, fallbackRule) {
   const source = rule && typeof rule === "object" ? rule : {};
-  const fallbackMin = parseIntWithFallback(fallbackRule.min, 1);
-  const fallbackMax = parseIntWithFallback(fallbackRule.max, 10);
-
-  const min = parseIntWithFallback(source.min, fallbackMin);
-  const max = parseIntWithFallback(source.max, fallbackMax);
+  const { min, max } = normalizeMinMaxRange(source, fallbackRule, { defaultMin: 1, defaultMax: 10 });
 
   return {
     label: source.label || fallbackRule.label,
-    min: Math.min(min, max),
-    max: Math.max(min, max),
+    min,
+    max,
     useCents: source.useCents !== undefined ? Boolean(source.useCents) : fallbackRule.useCents,
     centsStep: parseIntWithFallback(source.centsStep, fallbackRule.centsStep || 1),
   };
@@ -184,15 +183,15 @@ const MakeChangeActivity = ({
   onComplete,
   allStudentsCompleted = false,
   onResetStudentRound,
+  isFocusedMode = false,
 }) => {
   const parsedContent = useMemo(() => parseActivityContent(content), [content]);
   const defaultLevels = defaultMakeChangeActivityContent.levels;
 
-  const configuredLevels = {
-    level1: normalizeLevelRule(parsedContent?.levels?.level1, defaultLevels.level1),
-    level2: normalizeLevelRule(parsedContent?.levels?.level2, defaultLevels.level2),
-    level3: normalizeLevelRule(parsedContent?.levels?.level3, defaultLevels.level3),
-  };
+  const configuredLevels = useMemo(
+    () => buildConfiguredLevels(parsedContent?.levels, defaultLevels, normalizeLevelRule),
+    [parsedContent, defaultLevels]
+  );
 
   const allowedLevelKeys = ["level1", "level2", "level3"];
   const initialLevel = allowedLevelKeys.includes(parsedContent?.defaultLevel)
@@ -298,7 +297,6 @@ const MakeChangeActivity = ({
   const [score, setScore] = useState(null);
   const [isSuccess, setIsSuccess] = useState(false);
 
-  const restartLocked = Boolean(student) && finished && !allStudentsCompleted;
   const displayTitle = getSafeDisplayText(parsedContent?.title, defaultMakeChangeActivityContent.title);
   const defaultInstruction = isCalculateMode
     ? "Observe les pièces et les billets déjà déposés, puis calcule la somme exacte et saisis-la."
@@ -307,6 +305,29 @@ const MakeChangeActivity = ({
 
   const targetAmountCents = roundData.targetAmountCents;
   const depositedMoney = roundData.depositedMoney;
+
+  const isAnswerReady = isCalculateMode
+    ? typedAmount.trim().length > 0
+    : depositedMoney.length > 0;
+  const progressPercent = isAnswerReady ? 100 : 0;
+  const isLevelStarted = isCalculateMode
+    ? typedAmount.trim().length > 0 || isNumberPadOpen || finished
+    : depositedMoney.length > 0 || finished;
+
+  const {
+    isLevelLocked,
+    isRestartDisabled,
+    restartTitle,
+    runRestart,
+  } = useActivityLifecycle({
+    student,
+    isFocusedMode,
+    allStudentsCompleted,
+    onResetStudentRound,
+    isLevelStarted,
+    finished,
+    defaultRestartTitle: "Recommencer",
+  });
 
   // Derive the current total amount in cents
   const currentTotalCents = depositedMoney.reduce((sum, item) => sum + (item.valueCents || (item.value * 100)), 0);
@@ -401,14 +422,13 @@ const MakeChangeActivity = ({
   };
 
   const handleRestart = () => {
-    if (handleRoundRestart(allStudentsCompleted, onResetStudentRound)) {
-      return;
-    }
-    resetForLevel(currentLevel);
+    runRestart(() => {
+      resetForLevel(currentLevel);
+    });
   };
 
   const handleSelectLevel = (levelKey) => {
-    if (finished) return;
+    if (isLevelLocked) return;
     setCurrentLevel(levelKey);
     resetForLevel(levelKey);
   };
@@ -432,8 +452,17 @@ const MakeChangeActivity = ({
         }))}
         currentLevel={currentLevel}
         onSelectLevel={handleSelectLevel}
-        disableAllLevels={finished}
+        disableAllLevels={isLevelLocked}
       />
+
+      {!finished && (
+        <ActivityStatus
+          id="make-change-status"
+          progressBarId="make-change-progress-bar"
+          progressPercent={progressPercent}
+          label={isCalculateMode ? "Progression du calcul" : "Progression de la monnaie"}
+        />
+      )}
 
       <div id="make-change-content" className="flex flex-col gap-4">
         {/* En-tête */}
@@ -551,7 +580,7 @@ const MakeChangeActivity = ({
           {
             id: "make-change-validate",
             onClick: handleValidate,
-            disabled: finished || (isCalculateMode ? typedAmount.trim().length === 0 : depositedMoney.length === 0),
+            disabled: finished || !isAnswerReady,
             ariaLabel: "Valider",
             title: "Valider",
             icon: "✓",
@@ -561,9 +590,9 @@ const MakeChangeActivity = ({
           {
             id: "make-change-restart",
             onClick: handleRestart,
-            disabled: restartLocked || !finished,
-            ariaLabel: "Recommencer",
-            title: "Recommencer",
+            disabled: isRestartDisabled,
+            ariaLabel: restartTitle,
+            title: restartTitle,
             icon: "↻",
             srText: "Recommencer",
             variant: allStudentsCompleted ? "warning" : "restart",

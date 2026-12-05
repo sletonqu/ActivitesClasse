@@ -4,9 +4,9 @@ import ActivityActionsBar from "../components/ActivityActionsBar";
 import ActivityStatus from "../components/ActivityStatus";
 import ActivitySummaryCard from "../components/ActivitySummaryCard";
 import FloatingNumberPad from "../components/FloatingNumberPad";
+import useActivityLifecycle from "../hooks/useActivityLifecycle";
 import {
   getSafeDisplayText,
-  handleRoundRestart,
   parseActivityContent,
 } from "../utils/activityUtils";
 import { defaultWriteFractionsActivityContent } from "./defaults/WriteFractionsActivity.defaults";
@@ -245,6 +245,7 @@ const WriteFractionsActivity = ({
   onComplete,
   allStudentsCompleted = false,
   onResetStudentRound,
+  isFocusedMode = false,
 }) => {
   const parsedContent = useMemo(
     () => parseActivityContent(content, defaultWriteFractionsActivityContent),
@@ -279,9 +280,53 @@ const WriteFractionsActivity = ({
   const [submitted, setSubmitted] = useState(false);
   const [activeInput, setActiveInput] = useState(null); // { cardId, field: "num" | "den" }
 
+  const { totalFieldsToFill, filledFieldsCount } = useMemo(() => {
+    let total = 0;
+    let filled = 0;
+
+    cards.forEach((card) => {
+      total += 1;
+      if (card.userNumerator.trim() !== "") {
+        filled += 1;
+      }
+
+      if (!card.prefilledDenominator) {
+        total += 1;
+        if (card.userDenominator.trim() !== "") {
+          filled += 1;
+        }
+      }
+    });
+
+    return { totalFieldsToFill: total, filledFieldsCount: filled };
+  }, [cards]);
+
+  const progressPercent =
+    totalFieldsToFill > 0
+      ? Math.round((filledFieldsCount / totalFieldsToFill) * 100)
+      : 0;
+
+  const isLevelStarted = filledFieldsCount > 0 || activeInput !== null || submitted;
+
+  const {
+    isLevelLocked,
+    isRestartDisabled,
+    restartTitle,
+    runRestart,
+  } = useActivityLifecycle({
+    student,
+    isFocusedMode,
+    allStudentsCompleted,
+    onResetStudentRound,
+    isLevelStarted,
+    finished: submitted,
+    defaultRestartTitle: "Recommencer",
+  });
+
   // Mettre à jour les cartes si le niveau change
   const handleLevelChange = useCallback(
     (newLevelKey) => {
+      if (isLevelLocked) return;
       setCurrentLevelKey(newLevelKey);
       const newConfig =
         parsedContent?.levels?.[newLevelKey] ||
@@ -291,7 +336,7 @@ const WriteFractionsActivity = ({
       setSubmitted(false);
       setActiveInput(null);
     },
-    [parsedContent, defaultLevels]
+    [isLevelLocked, parsedContent, defaultLevels]
   );
 
   // Modification d'une saisie dans une carte
@@ -406,48 +451,19 @@ const WriteFractionsActivity = ({
   }, [student, onComplete, results, currentLevelKey, activeLevelConfig]);
 
   // Recommencer l'exercice
-  const handleRestart = useCallback(() => {
-    if (handleRoundRestart(allStudentsCompleted, onResetStudentRound)) {
-      return;
-    }
-    setCards(buildCardsForLevel(activeLevelConfig));
-    setSubmitted(false);
-    setActiveInput(null);
-  }, [allStudentsCompleted, onResetStudentRound, activeLevelConfig]);
+  const handleRestart = () => {
+    runRestart(() => {
+      setCards(buildCardsForLevel(activeLevelConfig));
+      setSubmitted(false);
+      setActiveInput(null);
+    });
+  };
 
   const allFilled = useMemo(() => {
     return cards.every(
       (c) => c.userNumerator.trim() !== "" && c.userDenominator.trim() !== ""
     );
   }, [cards]);
-
-  const { totalFieldsToFill, filledFieldsCount } = useMemo(() => {
-    let total = 0;
-    let filled = 0;
-
-    cards.forEach((card) => {
-      total += 1;
-      if (card.userNumerator.trim() !== "") {
-        filled += 1;
-      }
-
-      if (!card.prefilledDenominator) {
-        total += 1;
-        if (card.userDenominator.trim() !== "") {
-          filled += 1;
-        }
-      }
-    });
-
-    return { totalFieldsToFill: total, filledFieldsCount: filled };
-  }, [cards]);
-
-  const progressPercent =
-    totalFieldsToFill > 0
-      ? Math.round((filledFieldsCount / totalFieldsToFill) * 100)
-      : 0;
-
-  const restartLocked = Boolean(student) && submitted && !allStudentsCompleted;
 
   const displayTitle = getSafeDisplayText(
     parsedContent?.title,
@@ -461,7 +477,7 @@ const WriteFractionsActivity = ({
   return (
     <div
       id="write-fractions-activity-root"
-      className="mx-auto flex w-full max-w-5xl flex-col space-y-2 p-1.5 sm:space-y-2.5 sm:p-2.5"
+      className="mx-auto flex w-full max-w-full flex-col space-y-2 p-1.5 sm:space-y-2.5 sm:p-2.5"
     >
       {/* 1. Titre, consigne, badges et niveaux intégrés dans ActivityHero */}
       <ActivityHero
@@ -496,7 +512,7 @@ const WriteFractionsActivity = ({
         currentLevel={currentLevelKey}
         onSelectLevel={handleLevelChange}
         getLevelButtonId={(lvlKey) => `write-fractions-button-${lvlKey}`}
-        disableAllLevels={submitted}
+        disableAllLevels={isLevelLocked}
       />
 
       {/* 2. Barre de progression */}
@@ -698,9 +714,9 @@ const WriteFractionsActivity = ({
           {
             id: "write-fractions-restart-button",
             onClick: handleRestart,
-            disabled: restartLocked || (Boolean(student) && !submitted),
-            ariaLabel: "Recommencer",
-            title: "Recommencer",
+            disabled: isRestartDisabled,
+            ariaLabel: restartTitle,
+            title: restartTitle,
             icon: "↻",
             srText: "Recommencer",
             variant: allStudentsCompleted ? "warning" : "restart",

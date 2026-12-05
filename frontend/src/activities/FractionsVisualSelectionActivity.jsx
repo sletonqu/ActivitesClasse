@@ -3,13 +3,15 @@ import ActivityHero from "../components/ActivityHero";
 import ActivityActionsBar from "../components/ActivityActionsBar";
 import ActivityStatus from "../components/ActivityStatus";
 import ActivitySummaryCard from "../components/ActivitySummaryCard";
+import useActivityLifecycle from "../hooks/useActivityLifecycle";
 import {
+  buildConfiguredLevels,
   getSafeDisplayText,
-  handleRoundRestart,
   parseActivityContent,
   parseIntWithFallback,
   parsePositiveInt,
   randomRotation,
+  shuffleArray,
 } from "../utils/activityUtils";
 import { defaultFractionsVisualSelectionActivityContent } from "./defaults/FractionsVisualSelectionActivity.defaults";
 
@@ -33,17 +35,6 @@ const VISUAL_TYPE_LABELS = {
   bar: "Barre",
   square: "Carré",
 };
-
-function shuffle(array) {
-  const copy = array.slice();
-
-  for (let index = copy.length - 1; index > 0; index -= 1) {
-    const targetIndex = Math.floor(Math.random() * (index + 1));
-    [copy[index], copy[targetIndex]] = [copy[targetIndex], copy[index]];
-  }
-
-  return copy;
-}
 
 function getFractionKey(numerator, denominator) {
   return `${numerator}/${denominator}`;
@@ -171,10 +162,10 @@ function buildChallenge(levelRule) {
   const safePool = generatedPool.length > 0 ? generatedPool : [DEFAULT_PROPER_FRACTION];
   const safeAnswerCount = Math.min(Math.max(2, levelRule.answerCount), safePool.length);
   const correctFraction = safePool[Math.floor(Math.random() * safePool.length)] || DEFAULT_PROPER_FRACTION;
-  const distractors = shuffle(
+  const distractors = shuffleArray(
     safePool.filter((fraction) => fraction.key !== correctFraction.key)
   ).slice(0, Math.max(0, safeAnswerCount - 1));
-  const answerOptions = shuffle([correctFraction, ...distractors]).map((fraction, index) => ({
+  const answerOptions = shuffleArray([correctFraction, ...distractors]).map((fraction, index) => ({
     ...fraction,
     tileId: `fractions-selection-tile-${fraction.key.replace("/", "-")}-${index}`,
     rotation: randomRotation(TILE_ROTATION_MIN_DEGREES, TILE_ROTATION_MAX_DEGREES),
@@ -370,16 +361,16 @@ const FractionsVisualSelectionActivity = ({
   onComplete,
   allStudentsCompleted = false,
   onResetStudentRound,
+  isFocusedMode = false,
 }) => {
   const parsedContent = useMemo(() => parseActivityContent(content), [content]);
   const defaultLevels = defaultFractionsVisualSelectionActivityContent.levels;
   const allowedLevelKeys = ["level1", "level2", "level3"];
 
-  const configuredLevels = {
-    level1: normalizeLevelRule(parsedContent?.levels?.level1, defaultLevels.level1),
-    level2: normalizeLevelRule(parsedContent?.levels?.level2, defaultLevels.level2),
-    level3: normalizeLevelRule(parsedContent?.levels?.level3, defaultLevels.level3),
-  };
+  const configuredLevels = useMemo(
+    () => buildConfiguredLevels(parsedContent?.levels, defaultLevels, normalizeLevelRule),
+    [parsedContent, defaultLevels]
+  );
 
   const initialLevel = allowedLevelKeys.includes(parsedContent?.defaultLevel)
     ? parsedContent.defaultLevel
@@ -394,7 +385,21 @@ const FractionsVisualSelectionActivity = ({
   const [isCorrect, setIsCorrect] = useState(null);
   const [score, setScore] = useState(null);
 
-  const restartLocked = Boolean(student) && finished && !allStudentsCompleted;
+  const isLevelStarted = Boolean(selectedAnswerKey) || finished;
+  const {
+    isLevelLocked,
+    isRestartDisabled,
+    restartTitle,
+    runRestart,
+  } = useActivityLifecycle({
+    student,
+    isFocusedMode,
+    allStudentsCompleted,
+    onResetStudentRound,
+    isLevelStarted,
+    finished,
+    defaultRestartTitle: "Recommencer",
+  });
   const currentLevelRule = configuredLevels[currentLevel] || configuredLevels.level1;
   const displayTitle = getSafeDisplayText(
     parsedContent?.title,
@@ -419,7 +424,7 @@ const FractionsVisualSelectionActivity = ({
   };
 
   const handleSelectLevel = (levelKey) => {
-    if (finished) {
+    if (isLevelLocked) {
       return;
     }
 
@@ -451,11 +456,9 @@ const FractionsVisualSelectionActivity = ({
   };
 
   const handleRestart = () => {
-    if (handleRoundRestart(allStudentsCompleted, onResetStudentRound)) {
-      return;
-    }
-
-    resetForLevel(currentLevel);
+    runRestart(() => {
+      resetForLevel(currentLevel);
+    });
   };
 
   return (
@@ -475,7 +478,7 @@ const FractionsVisualSelectionActivity = ({
         currentLevel={currentLevel}
         onSelectLevel={handleSelectLevel}
         getLevelButtonId={(levelKey) => `fractions-selection-bouton-${levelKey}`}
-        disableAllLevels={finished}
+        disableAllLevels={isLevelLocked}
       />
 
       {!finished && (
@@ -617,9 +620,9 @@ const FractionsVisualSelectionActivity = ({
           {
             id: "fractions-selection-restart-button",
             onClick: handleRestart,
-            disabled: restartLocked || !finished,
-            ariaLabel: "Recommencer",
-            title: "Recommencer",
+            disabled: isRestartDisabled,
+            ariaLabel: restartTitle,
+            title: restartTitle,
             icon: "↻",
             srText: "Recommencer",
             variant: allStudentsCompleted ? "warning" : "restart",

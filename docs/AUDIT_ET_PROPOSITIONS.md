@@ -145,16 +145,17 @@ flowchart TD
    - **[RÉSOLU]** Allègement de [AdminView.jsx](../frontend/src/views/AdminView.jsx) (`1 092 → 213` l.) et [TeacherView.jsx](../frontend/src/views/TeacherView.jsx) (`1 175 → 307` l.) : extraction de [ActivityFormFields.jsx](../frontend/src/components/ActivityFormFields.jsx), autonomisation des 7 panneaux historiques (`Activities`, `Teachers`, `Classes`, `Students`, `Group`, `Results`, `Workshop`) avec modale de confirmation partagée par vue (`confirmAction`), suppression du code mort résiduel et ajout de suites de tests dédiées.
    - Découper les activités de plus de 1 000 lignes ([InteractiveWhiteboardActivity.jsx](../frontend/src/activities/InteractiveWhiteboardActivity.jsx) 3 198 l., [VerbConjugationActivity.jsx](../frontend/src/activities/VerbConjugationActivity.jsx) 1 708 l., [FindVerbAndInfinitiveActivity.jsx](../frontend/src/activities/FindVerbAndInfinitiveActivity.jsx) 1 167 l., [BaseTenBlocksActivity.jsx](../frontend/src/activities/BaseTenBlocksActivity.jsx) 1 129 l., [ClassSoundMeterActivity.jsx](../frontend/src/activities/ClassSoundMeterActivity.jsx) 1 055 l.) en séparant la logique pure (`*.engine.js`) du rendu React/Canvas.
 
-3. **Unifier les utilitaires et le cycle de vie Focus / Groupe / Démo**
-   - Factoriser `normalizeLevelRule` (actuellement dupliqué dans 18 activités) et `shuffleArray` (dupliqué dans 3 activités) dans [activityUtils.js](../frontend/src/utils/activityUtils.js).
-   - Remplacer le contournement CSS `.focused-mode-hide-restart` ([StudentView.jsx](../frontend/src/views/StudentView.jsx#L770), [index.css](../frontend/src/index.css#L286-L288)) et le support partiel de `isFocusedMode` (2 activités sur 22) par un hook partagé `useActivityLifecycle(...)` respectant strictement les 3 modes documentés dans `AGENTS.md`.
+3. **[RÉSOLU] Unifier les utilitaires et le cycle de vie Focus / Groupe / Démo**
+   - Enrichissement de [activityUtils.js](../frontend/src/utils/activityUtils.js) avec `shuffleArray`, `normalizeMinMaxRange`, `getConfiguredLevelKeys` et `buildConfiguredLevels` (couvert par [activityUtils.test.js](../frontend/src/utils/activityUtils.test.js)).
+   - Création du hook partagé [useActivityLifecycle.js](../frontend/src/hooks/useActivityLifecycle.js) (couvert par [useActivityLifecycle.test.js](../frontend/src/hooks/useActivityLifecycle.test.js)) et migration complète des **19 activités notées** (11 Mathématiques + 8 Français, en conservant les 4 outils de classe hors flux noté), avec alignement strict sur la structure visuelle unifiée (`ActivityHero` → `!finished && ActivityStatus` → Contenu + `ActivityFeedbackMessage` → `finished && ActivitySummaryCard` → `ActivityActionsBar`).
+   - Suppression du contournement CSS `.focused-mode-hide-restart` dans [StudentView.jsx](../frontend/src/views/StudentView.jsx) et [index.css](../frontend/src/index.css), couvert par les suites transverses [mathActivitiesLifecycle.test.jsx](../frontend/src/activities/mathActivitiesLifecycle.test.jsx) et [frenchActivitiesLifecycle.test.jsx](../frontend/src/activities/frenchActivitiesLifecycle.test.jsx).
 
 ---
 
 ### 5. Tests, Documentation & Environnement Docker
 
-- **Tests backend** (`72/72` passants) : couvrent `ai.js`, `groups.js`, `sqliteDatabase.js`, `cascade_cleanup.test.js`, `export_import.test.js` (round-trip CSV), `students.test.js`, `focusToken.test.js` et `focus.test.js` (isolation ngrok et validité des scores).
-- **Tests frontend** (`189/189` passants sur `22` fichiers) : suite Vitest enrichie avec `RestrictedRouteGuard`, `networkEnvironment`, `StudentView` (gestion `focusToken`) et `WorkshopManagementPanel` (bascule Local / Internet). L'ajout ciblé de `jsdom` + `@testing-library/react` permettra de tester les scénarios de clic complexes.
+- **Tests backend** (`81/81` passants) : couvrent `ai.js`, `groups.js`, `sqliteDatabase.js`, `cascade_cleanup.test.js`, `export_import.test.js` (round-trip CSV), `students.test.js`, `focusToken.test.js`, `focus.test.js` (isolation ngrok et validité des scores) et `results.test.js` (filtrage SQL et `includeGameState`).
+- **Tests frontend** (`249/249` passants sur `33` fichiers) : suite Vitest enrichie avec `RestrictedRouteGuard`, `networkEnvironment`, `StudentView` (gestion `focusToken`), `WorkshopManagementPanel` (bascule Local / Internet), `dataLoaders`, `useActivityLifecycle`, `activityUtils`, `mathActivitiesLifecycle` et `frenchActivitiesLifecycle`. L'ajout ciblé de `jsdom` + `@testing-library/react` permettra de tester les scénarios de clic complexes.
 - **Documentation** : synchroniser le `README.md` racine (19 activités mentionnées contre 23 enregistrées dans `ActivityContainer.jsx`).
 - **Docker** : conformément à la décision prise, [frontend/Dockerfile](../frontend/Dockerfile#L10) (`CMD ["npm", "start"]`) reste en mode développement tant que la base n'est pas stabilisée.
 
@@ -205,7 +206,7 @@ Toutes les propositions détaillées (notamment celles exploitant `WhiteboardRul
    - **[RÉSOLU]** Extraire les `defaultContent` hors des composants React (`activities/defaults/` + `activities/registry.js`) pour restaurer le code-splitting ;
    - Unifier le schéma/migrations SQLite et supprimer le wrapper `queueMicrotask` de `sqliteDatabase.js` ;
    - **[RÉSOLU]** Alléger `TeacherView` et `AdminView` (panneaux autonomes alignés sur les panneaux récents, `ActivityFormFields`, modale de confirmation partagée) ;
-   - Découper `ai.js` et extraire `useActivityLifecycle` (Mode Focus unifié).
+   - **[RÉSOLU]** Extraire `useActivityLifecycle` + utilitaires partagés (Mode Focus / Groupe / Démo unifié sur les 19 activités notées, suppression du contournement CSS `.focused-mode-hide-restart`) ; reste à découper `ai.js`.
 3. **Vague 3 — Outils Ateliers Tablettes & Nouvelles activités CE1–CE2** :
    - Implémenter le **suivi d'atelier en direct**, la **progression participative** et les **parcours séquencés** ;
    - Développer les prochaines activités priorisées dans [TODO.md](../TODO.md) (*Copie cachée*, *Jeu du ticket de caisse*, *Quadrillage*, *Mesure à la règle*, *Horloge*).

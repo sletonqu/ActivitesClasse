@@ -11,9 +11,10 @@ export { defaultBaseTenBlocksActivityContent };
 
 const HandwritingOCRModal = lazy(() => import("../components/HandwritingOCRModal"));
 const MyScriptHandwritingModal = lazy(() => import("../components/MyScriptHandwritingModal"));
+import useActivityLifecycle from "../hooks/useActivityLifecycle";
 import {
+  buildConfiguredLevels,
   getSafeDisplayText,
-  handleRoundRestart,
   parseActivityContent,
   parsePositiveInt,
   randomRotation,
@@ -135,15 +136,14 @@ const BaseTenBlocksActivity = ({
   onComplete,
   allStudentsCompleted = false,
   onResetStudentRound,
+  isFocusedMode = false,
 }) => {
   const parsedContent = useMemo(() => parseActivityContent(content), [content]);
   const defaultLevels = defaultBaseTenBlocksActivityContent.levels;
-  const configuredLevels = {
-    level1: normalizeLevelRule(parsedContent?.levels?.level1, defaultLevels.level1),
-    level2: normalizeLevelRule(parsedContent?.levels?.level2, defaultLevels.level2),
-    level3: normalizeLevelRule(parsedContent?.levels?.level3, defaultLevels.level3),
-    level4: normalizeLevelRule(parsedContent?.levels?.level4, defaultLevels.level4),
-  };
+  const configuredLevels = useMemo(
+    () => buildConfiguredLevels(parsedContent?.levels, defaultLevels, normalizeLevelRule),
+    [parsedContent, defaultLevels]
+  );
 
   const allowedLevelKeys = ["level1", "level2", "level3", "level4"];
   const initialLevel = allowedLevelKeys.includes(parsedContent?.defaultLevel)
@@ -161,8 +161,26 @@ const BaseTenBlocksActivity = ({
   const [activeInput, setActiveInput] = useState(null);
   const [ocrPosition, setOcrPosition] = useState(null);
   const inputType = parsedContent?.inputType || defaultBaseTenBlocksActivityContent.inputType;
-  const restartLocked = Boolean(student) && finished && !allStudentsCompleted;
   const clickTimeoutRef = useRef(null);
+
+  const hasAnyAnswerInput = Object.values(answers).some(
+    (entry) => entry && Object.values(entry).some((value) => String(value || "").trim() !== "")
+  );
+  const isLevelStarted = hasAnyAnswerInput || Boolean(activeInput) || finished;
+  const {
+    isLevelLocked,
+    isRestartDisabled,
+    restartTitle,
+    runRestart,
+  } = useActivityLifecycle({
+    student,
+    isFocusedMode,
+    allStudentsCompleted,
+    onResetStudentRound,
+    isLevelStarted,
+    finished,
+    defaultRestartTitle: "Recommencer",
+  });
 
   const currentLevelRule = configuredLevels[currentLevel] || configuredLevels.level1;
   const displayTitle = getSafeDisplayText(
@@ -321,16 +339,15 @@ const BaseTenBlocksActivity = ({
   };
 
   const handleSelectLevel = (levelKey) => {
+    if (isLevelLocked) return;
     setCurrentLevel(levelKey);
     restartForLevel(levelKey);
   };
 
   const handleRestart = () => {
-    if (handleRoundRestart(allStudentsCompleted, onResetStudentRound)) {
-      return;
-    }
-
-    restartForLevel(currentLevel);
+    runRestart(() => {
+      restartForLevel(currentLevel);
+    });
   };
 
   const handleGroupUnitsToTens = (exerciseId) => {
@@ -624,16 +641,18 @@ const BaseTenBlocksActivity = ({
         currentLevel={currentLevel}
         onSelectLevel={handleSelectLevel}
         getLevelButtonId={(levelKey) => `base-ten-blocks-bouton-${levelKey}`}
-        disableAllLevels={finished}
+        disableAllLevels={isLevelLocked}
         instructionClassName="block w-full text-sm text-slate-800 sm:text-base"
       />
 
-      <ActivityStatus
-        id="base-ten-blocks-status"
-        progressBarId="base-ten-blocks-progress-bar"
-        progressPercent={progressPercent}
-        label="Progression des blocs"
-      />
+      {!finished && (
+        <ActivityStatus
+          id="base-ten-blocks-status"
+          progressBarId="base-ten-blocks-progress-bar"
+          progressPercent={progressPercent}
+          label="Progression des blocs"
+        />
+      )}
 
       <section
         id="base-ten-blocks-word-pool-section"
@@ -1058,9 +1077,9 @@ const BaseTenBlocksActivity = ({
           {
             id: "base-ten-blocks-restart-button",
             onClick: handleRestart,
-            disabled: restartLocked || !finished,
-            ariaLabel: "Recommencer",
-            title: "Recommencer",
+            disabled: isRestartDisabled,
+            ariaLabel: restartTitle,
+            title: restartTitle,
             icon: "↻",
             srText: "Recommencer",
             variant: allStudentsCompleted ? "warning" : "restart",

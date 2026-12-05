@@ -4,12 +4,15 @@ import ActivityActionsBar from "../components/ActivityActionsBar";
 import ActivityStatus from "../components/ActivityStatus";
 import ActivitySummaryCard from "../components/ActivitySummaryCard";
 import FloatingNumberPad from "../components/FloatingNumberPad";
+import useActivityLifecycle from "../hooks/useActivityLifecycle";
 import {
+  buildConfiguredLevels,
   formatNumberWithThousandsSpace,
   getSafeDisplayText,
-  handleRoundRestart,
+  normalizeMinMaxRange,
   parseActivityContent,
   parseIntWithFallback,
+  shuffleArray,
 } from "../utils/activityUtils";
 import { defaultNumberLineActivityContent } from "./defaults/NumberLineActivity.defaults";
 
@@ -17,8 +20,7 @@ export { defaultNumberLineActivityContent };
 
 function normalizeLevelRule(rule, fallbackRule) {
   const source = rule && typeof rule === "object" ? rule : {};
-  const min = parseIntWithFallback(source.min, fallbackRule.min);
-  const max = parseIntWithFallback(source.max, fallbackRule.max);
+  const { min, max } = normalizeMinMaxRange(source, fallbackRule);
   const step = parseIntWithFallback(source.step, fallbackRule.step);
   const ticksCount = parseIntWithFallback(source.ticksCount, fallbackRule.ticksCount);
   const readonlyCount = parseIntWithFallback(source.readonlyCount, fallbackRule.readonlyCount);
@@ -68,11 +70,7 @@ function buildRoundForLevel(levelRule) {
   }
 
   // Choix des index disjoints pour readonly et inputs
-  const allIndices = Array.from({ length: ticksCount }, (_, i) => i);
-  for (let i = allIndices.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [allIndices[i], allIndices[j]] = [allIndices[j], allIndices[i]];
-  }
+  const allIndices = shuffleArray(Array.from({ length: ticksCount }, (_, i) => i));
 
   const readonlyIndices = allIndices.slice(0, readonlyCount).sort((a, b) => a - b);
   const inputsIndices = allIndices.slice(readonlyCount, readonlyCount + inputsCount).sort((a, b) => a - b);
@@ -93,19 +91,16 @@ const NumberLineActivity = ({
   onComplete,
   allStudentsCompleted = false,
   onResetStudentRound,
+  isFocusedMode = false,
 }) => {
   const parsedContent = useMemo(() => parseActivityContent(content), [content]);
   const defaultLevels = defaultNumberLineActivityContent.levels;
   const allowedLevelKeys = ["level1", "level2", "level3", "level4"];
 
-  const configuredLevels = useMemo(() => {
-    return {
-      level1: normalizeLevelRule(parsedContent?.levels?.level1, defaultLevels.level1),
-      level2: normalizeLevelRule(parsedContent?.levels?.level2, defaultLevels.level2),
-      level3: normalizeLevelRule(parsedContent?.levels?.level3, defaultLevels.level3),
-      level4: normalizeLevelRule(parsedContent?.levels?.level4, defaultLevels.level4),
-    };
-  }, [parsedContent, defaultLevels]);
+  const configuredLevels = useMemo(
+    () => buildConfiguredLevels(parsedContent?.levels, defaultLevels, normalizeLevelRule),
+    [parsedContent, defaultLevels]
+  );
 
   const initialLevel = allowedLevelKeys.includes(parsedContent?.defaultLevel)
     ? parsedContent.defaultLevel
@@ -126,6 +121,7 @@ const NumberLineActivity = ({
   const [finished, setFinished] = useState(false);
   const [isCorrect, setIsCorrect] = useState(null);
   const [score, setScore] = useState(null);
+  const [correctCount, setCorrectCount] = useState(0);
 
   const levelConfigSignature = allowedLevelKeys
     .map((levelKey) => {
@@ -143,6 +139,7 @@ const NumberLineActivity = ({
     setFinished(false);
     setIsCorrect(null);
     setScore(null);
+    setCorrectCount(0);
     setActiveInputIndex(null);
   }, [levelConfigSignature, currentLevel]);
 
@@ -154,8 +151,6 @@ const NumberLineActivity = ({
     parsedContent?.instruction,
     defaultNumberLineActivityContent.instruction
   );
-
-  const restartLocked = Boolean(student) && finished && !allStudentsCompleted;
 
   const inputsIndices = roundData.inputsIndices || [];
   const readonlyIndices = roundData.readonlyIndices || [];
@@ -173,22 +168,42 @@ const NumberLineActivity = ({
     )
     : 0;
 
+  const isLevelStarted =
+    Object.values(answers).some((value) => String(value || "").trim() !== "") ||
+    activeInputIndex !== null ||
+    finished;
+
+  const {
+    isLevelLocked,
+    isRestartDisabled,
+    restartTitle,
+    runRestart,
+  } = useActivityLifecycle({
+    student,
+    isFocusedMode,
+    allStudentsCompleted,
+    onResetStudentRound,
+    isLevelStarted,
+    finished,
+    defaultRestartTitle: "Recommencer",
+  });
+
   const handleSelectLevel = (levelKey) => {
-    if (finished) return;
+    if (isLevelLocked) return;
     setCurrentLevel(levelKey);
   };
 
   const handleRestart = () => {
-    if (handleRoundRestart(allStudentsCompleted, onResetStudentRound)) {
-      return;
-    }
-    const rule = configuredLevels[currentLevel] || configuredLevels.level1;
-    setRoundData(buildRoundForLevel(rule));
-    setAnswers({});
-    setFinished(false);
-    setIsCorrect(null);
-    setScore(null);
-    setActiveInputIndex(null);
+    runRestart(() => {
+      const rule = configuredLevels[currentLevel] || configuredLevels.level1;
+      setRoundData(buildRoundForLevel(rule));
+      setAnswers({});
+      setFinished(false);
+      setIsCorrect(null);
+      setScore(null);
+      setCorrectCount(0);
+      setActiveInputIndex(null);
+    });
   };
 
   const openNumberPad = (index) => {
@@ -223,56 +238,56 @@ const NumberLineActivity = ({
     // Fermer le pavé numérique avant de vérifier les résultats
     setActiveInputIndex(null);
 
-    let correctCount = 0;
+    let nextCorrectCount = 0;
     inputsIndices.forEach((index) => {
       const expected = String(roundData.ticks[index]);
       const actual = String(answers[index] || "").trim();
       if (actual === expected) {
-        correctCount += 1;
+        nextCorrectCount += 1;
       }
     });
 
-    const nextIsCorrect = correctCount === inputsIndices.length;
-    const nextScore = Math.round((correctCount / inputsIndices.length) * 20);
+    const nextIsCorrect = nextCorrectCount === inputsIndices.length;
+    const nextScore = Math.round((nextCorrectCount / inputsIndices.length) * 20);
 
     setFinished(true);
     setIsCorrect(nextIsCorrect);
     setScore(nextScore);
+    setCorrectCount(nextCorrectCount);
 
     if (onComplete) {
       onComplete(nextScore, {
         levelKey: currentLevel,
         levelLabel: configuredLevels[currentLevel]?.label || currentLevel,
         answers,
-        correctCount,
+        correctCount: nextCorrectCount,
         totalInputs: inputsIndices.length,
       });
     }
   };
 
-  const actions = [];
-  if (allCompleted && !finished) {
-    actions.push({
+  const actions = [
+    {
       id: "number-line-validate-button",
       onClick: handleValidate,
+      disabled: finished || !allCompleted,
       ariaLabel: "Valider",
       title: "Valider",
       icon: "✓",
       srText: "Valider",
       variant: "validate",
-    });
-  }
-
-  actions.push({
-    id: "number-line-restart-button",
-    onClick: handleRestart,
-    disabled: restartLocked || !finished,
-    ariaLabel: "Recommencer",
-    title: "Recommencer",
-    icon: "↻",
-    srText: "Recommencer",
-    variant: allStudentsCompleted ? "warning" : "restart",
-  });
+    },
+    {
+      id: "number-line-restart-button",
+      onClick: handleRestart,
+      disabled: isRestartDisabled,
+      ariaLabel: restartTitle,
+      title: restartTitle,
+      icon: "↻",
+      srText: "Recommencer",
+      variant: allStudentsCompleted ? "warning" : "restart",
+    },
+  ];
 
   return (
     <div id="number-line-activity-root" className="space-y-3 sm:space-y-4">
@@ -307,7 +322,7 @@ const NumberLineActivity = ({
         currentLevel={currentLevel}
         onSelectLevel={handleSelectLevel}
         getLevelButtonId={(levelKey) => `number-line-bouton-${levelKey}`}
-        disableAllLevels={finished}
+        disableAllLevels={isLevelLocked}
       />
 
       {!finished && (
@@ -424,7 +439,7 @@ const NumberLineActivity = ({
           footer={
             <>
               Tu as complété correctement{" "}
-              <span className="font-extrabold">{score / 4}</span> repère(s) sur{" "}
+              <span className="font-extrabold">{correctCount}</span> repère(s) sur{" "}
               <span className="font-semibold">{inputsIndices.length}</span>.
             </>
           }

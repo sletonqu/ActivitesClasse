@@ -4,12 +4,13 @@ import ActivityActionsBar from "../components/ActivityActionsBar";
 import ActivityStatus from "../components/ActivityStatus";
 import ActivitySummaryCard from "../components/ActivitySummaryCard";
 import BaseTenBlocksVisuals from "../components/BaseTenBlocksVisuals";
+import useActivityLifecycle from "../hooks/useActivityLifecycle";
 import {
+  buildConfiguredLevels,
   formatNumberWithThousandsSpace,
   getSafeDisplayText,
-  handleRoundRestart,
+  normalizeMinMaxRange,
   parseActivityContent,
-  parseIntWithFallback,
   randomRotation,
 } from "../utils/activityUtils";
 import { defaultCompareNumbersActivityContent } from "./defaults/CompareNumbersActivity.defaults";
@@ -56,12 +57,7 @@ function normalizeDecompositionStyle(value, fallback = "strict") {
 
 function normalizeLevelRule(rule, fallbackRule) {
   const source = rule && typeof rule === "object" ? rule : {};
-  let min = parseIntWithFallback(source.min, fallbackRule.min);
-  let max = parseIntWithFallback(source.max, fallbackRule.max);
-
-  if (min > max) {
-    [min, max] = [max, min];
-  }
+  const { min, max } = normalizeMinMaxRange(source, fallbackRule);
 
   const rawEqualityChance = Number(
     source.equalityChance ?? fallbackRule.equalityChance ?? 0.2
@@ -302,17 +298,16 @@ const CompareNumbersActivity = ({
   onComplete,
   allStudentsCompleted = false,
   onResetStudentRound,
+  isFocusedMode = false,
 }) => {
   const parsedContent = useMemo(() => parseActivityContent(content), [content]);
   const defaultLevels = defaultCompareNumbersActivityContent.levels;
   const allowedLevelKeys = ["level1", "level2", "level3", "level4"];
 
-  const configuredLevels = {
-    level1: normalizeLevelRule(parsedContent?.levels?.level1, defaultLevels.level1),
-    level2: normalizeLevelRule(parsedContent?.levels?.level2, defaultLevels.level2),
-    level3: normalizeLevelRule(parsedContent?.levels?.level3, defaultLevels.level3),
-    level4: normalizeLevelRule(parsedContent?.levels?.level4, defaultLevels.level4),
-  };
+  const configuredLevels = useMemo(
+    () => buildConfiguredLevels(parsedContent?.levels, defaultLevels, normalizeLevelRule),
+    [parsedContent, defaultLevels]
+  );
 
   const configuredPairsByLevel = {
     level1: sanitizeConfiguredPairs(parsedContent?.pairsByLevel?.level1),
@@ -338,7 +333,21 @@ const CompareNumbersActivity = ({
   const [score, setScore] = useState(null);
   const [showHelp, setShowHelp] = useState(false);
 
-  const restartLocked = Boolean(student) && finished && !allStudentsCompleted;
+  const isLevelStarted = Boolean(selectedSign) || showHelp || finished;
+  const {
+    isLevelLocked,
+    isRestartDisabled,
+    restartTitle,
+    runRestart,
+  } = useActivityLifecycle({
+    student,
+    isFocusedMode,
+    allStudentsCompleted,
+    onResetStudentRound,
+    isLevelStarted,
+    finished,
+    defaultRestartTitle: "Recommencer",
+  });
   const currentLevelRule = configuredLevels[currentLevel] || configuredLevels.level1;
   const displayTitle = getSafeDisplayText(
     parsedContent?.title,
@@ -435,7 +444,7 @@ const CompareNumbersActivity = ({
   };
 
   const handleSelectLevel = (levelKey) => {
-    if (finished) return;
+    if (isLevelLocked) return;
     setCurrentLevel(levelKey);
     resetForLevel(levelKey);
   };
@@ -465,11 +474,9 @@ const CompareNumbersActivity = ({
   };
 
   const handleRestart = () => {
-    if (handleRoundRestart(allStudentsCompleted, onResetStudentRound)) {
-      return;
-    }
-
-    resetForLevel(currentLevel);
+    runRestart(() => {
+      resetForLevel(currentLevel);
+    });
   };
 
   return (
@@ -507,7 +514,7 @@ const CompareNumbersActivity = ({
         currentLevel={currentLevel}
         onSelectLevel={handleSelectLevel}
         getLevelButtonId={(levelKey) => `compare-numbers-bouton-${levelKey}`}
-        disableAllLevels={finished}
+        disableAllLevels={isLevelLocked}
       />
 
       {!finished && (
@@ -723,9 +730,9 @@ const CompareNumbersActivity = ({
           {
             id: "compare-numbers-restart-button",
             onClick: handleRestart,
-            disabled: restartLocked || !finished,
-            ariaLabel: "Recommencer",
-            title: "Recommencer",
+            disabled: isRestartDisabled,
+            ariaLabel: restartTitle,
+            title: restartTitle,
             icon: "↻",
             srText: "Recommencer",
             variant: allStudentsCompleted ? "warning" : "restart",

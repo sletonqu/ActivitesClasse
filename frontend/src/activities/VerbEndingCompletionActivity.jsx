@@ -5,7 +5,14 @@ import ActivitySummaryCard from "../components/ActivitySummaryCard";
 import ActivityActionsBar from "../components/ActivityActionsBar";
 import ActivityFeedbackMessage from "../components/ActivityFeedbackMessage";
 import useAutoDismissMessage from "../hooks/useAutoDismissMessage";
-import { parseActivityContent, getSafeDisplayText, parsePositiveInt, handleRoundRestart } from "../utils/activityUtils";
+import useActivityLifecycle from "../hooks/useActivityLifecycle";
+import {
+  buildConfiguredLevels,
+  getConfiguredLevelKeys,
+  getSafeDisplayText,
+  parseActivityContent,
+  parsePositiveInt,
+} from "../utils/activityUtils";
 import { API_URL } from "../config/api";
 import { defaultVerbEndingCompletionActivityContent } from "./defaults/VerbEndingCompletionActivity.defaults";
 
@@ -215,28 +222,23 @@ const VerbEndingCompletionActivity = ({
   onComplete,
   allStudentsCompleted = false,
   onResetStudentRound,
+  isFocusedMode = false,
 }) => {
   const parsedContent = useMemo(() => parseActivityContent(content), [content]);
   const defaultLevels = defaultVerbEndingCompletionActivityContent.levels;
 
-  const configuredLevelKeys = useMemo(() => {
-    const parsedLevels = parsedContent?.levels;
-    if (!parsedLevels || typeof parsedLevels !== "object") {
-      return ALLOWED_LEVEL_KEYS;
-    }
-    const keys = ALLOWED_LEVEL_KEYS.filter((levelKey) => {
-      const levelRule = parsedLevels[levelKey];
-      return levelRule && typeof levelRule === "object";
-    });
-    return keys.length > 0 ? keys : ALLOWED_LEVEL_KEYS;
-  }, [parsedContent]);
+  const configuredLevelKeys = useMemo(
+    () => getConfiguredLevelKeys(parsedContent?.levels, ALLOWED_LEVEL_KEYS),
+    [parsedContent]
+  );
 
   const configuredLevels = useMemo(
-    () => ({
-      level1: normalizeLevelRule(parsedContent?.levels?.level1, defaultLevels.level1),
-      level2: normalizeLevelRule(parsedContent?.levels?.level2, defaultLevels.level2),
-      level3: normalizeLevelRule(parsedContent?.levels?.level3, defaultLevels.level3),
-    }),
+    () =>
+      buildConfiguredLevels(
+        parsedContent?.levels,
+        defaultLevels,
+        normalizeLevelRule
+      ),
     [parsedContent, defaultLevels]
   );
 
@@ -304,12 +306,23 @@ const VerbEndingCompletionActivity = ({
     [currentLevel, configuredInfinitiveEnding, configuredTense, isCurrentLevelStrict, currentLevelRule.sentenceCount, currentConjugatedEndings]
   );
   const currentSentence = sentenceRounds[currentSentenceIndex] || null;
-  const restartLocked = Boolean(student) && finished && !allStudentsCompleted;
-  const restartTitle = restartLocked
-    ? "En attente que tous les élèves terminent..."
-    : allStudentsCompleted && student
-      ? "Recommencer et réinitialiser la liste des élèves"
-      : "Recommencer avec d'autres phrases";
+  const isLevelStarted =
+    processedCount > 0 ||
+    currentSentenceIndex > 0 ||
+    roundFinished ||
+    Boolean(selectedEnding) ||
+    finished;
+  const { isLevelLocked, isRestartDisabled, restartTitle, runRestart } =
+    useActivityLifecycle({
+      student,
+      isFocusedMode,
+      allStudentsCompleted,
+      onResetStudentRound,
+      isLevelStarted,
+      finished,
+      loading: loadingSentences,
+      defaultRestartTitle: "Recommencer avec d'autres phrases",
+    });
   const progressPercent = sentenceRounds.length > 0
     ? Math.round(((currentSentenceIndex + (roundFinished ? 1 : 0)) / sentenceRounds.length) * 100)
     : 0;
@@ -533,7 +546,7 @@ const VerbEndingCompletionActivity = ({
   };
 
   const handleSelectLevel = (levelKey) => {
-    if (loadingSentences || !configuredLevelKeys.includes(levelKey)) {
+    if (loadingSentences || isLevelLocked || !configuredLevelKeys.includes(levelKey)) {
       return;
     }
 
@@ -541,11 +554,13 @@ const VerbEndingCompletionActivity = ({
   };
 
   const handleRestart = () => {
-    if (handleRoundRestart(allStudentsCompleted, onResetStudentRound)) {
+    if (isRestartDisabled) {
       return;
     }
 
-    loadSentencesForLevel(currentLevel);
+    runRestart(() => {
+      loadSentencesForLevel(currentLevel);
+    });
   };
 
   return (
@@ -583,8 +598,9 @@ const VerbEndingCompletionActivity = ({
         levels={configuredLevelKeys.map((levelKey) => ({
           key: levelKey,
           label: configuredLevels[levelKey].label,
-          disabled: loadingSentences,
+          disabled: loadingSentences || isLevelLocked,
         }))}
+        disableAllLevels={loadingSentences || isLevelLocked}
         currentLevel={currentLevel}
         onSelectLevel={handleSelectLevel}
         getLevelButtonId={(levelKey) => `verb-ending-completion-level-${levelKey}`}
@@ -804,7 +820,7 @@ const VerbEndingCompletionActivity = ({
           {
             id: "verb-ending-completion-restart-button",
             onClick: handleRestart,
-            disabled: loadingSentences || restartLocked || !finished,
+            disabled: isRestartDisabled,
             ariaLabel: restartTitle,
             title: restartTitle,
             icon: "↻",

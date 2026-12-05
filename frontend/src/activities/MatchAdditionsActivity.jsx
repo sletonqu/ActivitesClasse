@@ -6,14 +6,16 @@ import ActivitySummaryCard from "../components/ActivitySummaryCard";
 import PlacementDropZone from "../components/PlacementDropZone";
 import PlacementTileButton from "../components/PlacementTileButton";
 import useSlotPoolPlacement from "../hooks/useSlotPoolPlacement";
+import useActivityLifecycle from "../hooks/useActivityLifecycle";
 import {
   formatNumberWithThousandsSpace,
   getSafeDisplayText,
-  handleRoundRestart,
+  normalizeMinMaxRange,
   parseActivityContent,
   parseIntWithFallback,
   parsePositiveInt,
   randomRotation,
+  shuffleArray,
 } from "../utils/activityUtils";
 import { defaultMatchAdditionsActivityContent } from "./defaults/MatchAdditionsActivity.defaults";
 
@@ -24,29 +26,16 @@ const ALLOWED_MODES = ["addition", "double", "moitie", "soustraction"];
 const TILE_ROTATION_MIN_DEGREES = -10;
 const TILE_ROTATION_MAX_DEGREES = 10;
 
-function shuffle(array) {
-  const copy = array.slice();
-  for (let index = copy.length - 1; index > 0; index -= 1) {
-    const targetIndex = Math.floor(Math.random() * (index + 1));
-    [copy[index], copy[targetIndex]] = [copy[targetIndex], copy[index]];
-  }
-  return copy;
-}
-
-
 function normalizeLevelRule(rule, fallbackRule) {
   const source = rule && typeof rule === "object" ? rule : {};
 
   const fallbackCount = parsePositiveInt(fallbackRule.count, 3);
-  const fallbackMin = parseIntWithFallback(fallbackRule.min, 1);
-  const fallbackMax = parseIntWithFallback(fallbackRule.max, 9);
   const fallbackStep = parsePositiveInt(fallbackRule.step, 1);
   const fallbackMode = ALLOWED_MODES.includes(fallbackRule.mode) ? fallbackRule.mode : "addition";
   const fallbackFake = Boolean(fallbackRule.fake);
 
   const count = parsePositiveInt(source.count, fallbackCount);
-  const min = parseIntWithFallback(source.min, fallbackMin);
-  const max = parseIntWithFallback(source.max, fallbackMax);
+  const { min, max } = normalizeMinMaxRange(source, fallbackRule, { defaultMin: 1, defaultMax: 9 });
   const step = parsePositiveInt(source.step, fallbackStep);
   const mode = ALLOWED_MODES.includes(source.mode) ? source.mode : fallbackMode;
   const fake = source.fake !== undefined ? Boolean(source.fake) : fallbackFake;
@@ -57,8 +46,8 @@ function normalizeLevelRule(rule, fallbackRule) {
     label: source.label || fallbackRule.label,
     skill: source.skill ?? fallbackRule.skill,
     count,
-    min: Math.min(min, max),
-    max: Math.max(min, max),
+    min,
+    max,
     step,
     mode,
     fake,
@@ -239,7 +228,7 @@ function buildAnswerTiles(challenges, levelRule = null, useFake = false) {
     });
   }
 
-  return shuffle(tiles);
+  return shuffleArray(tiles);
 }
 
 const MatchAdditionsActivity = ({
@@ -248,6 +237,7 @@ const MatchAdditionsActivity = ({
   onComplete,
   allStudentsCompleted = false,
   onResetStudentRound,
+  isFocusedMode = false,
 }) => {
   const parsedContent = useMemo(() => parseActivityContent(content), [content]);
   const defaultLevels = defaultMatchAdditionsActivityContent.levels;
@@ -319,7 +309,6 @@ const MatchAdditionsActivity = ({
     disabled: finished,
   });
 
-  const restartLocked = Boolean(student) && finished && !allStudentsCompleted;
   const currentLevelRule = configuredLevels[currentLevel] || configuredLevels.level1;
   const displayTitle = getSafeDisplayText(
     parsedContent?.title,
@@ -392,27 +381,44 @@ const MatchAdditionsActivity = ({
     }
   };
 
-  const handleRestart = () => {
-    if (handleRoundRestart(allStudentsCompleted, onResetStudentRound)) {
-      return;
-    }
-
-    const nextChallenges = buildChallengesForLevel(currentLevel);
-    resetForChallenges(nextChallenges, currentLevelRule);
-  };
-
-  const handleSelectLevel = (levelKey) => {
-    setCurrentLevel(levelKey);
-    const nextChallenges = buildChallengesForLevel(levelKey);
-    const levelRule = configuredLevels[levelKey] || configuredLevels.level1;
-    resetForChallenges(nextChallenges, levelRule);
-  };
-
   const totalChallenges = challenges.length;
   const answeredCount = challenges.filter((challenge) => assignments[challenge.id] !== undefined).length;
   const progressPercent = totalChallenges > 0 ? Math.round((answeredCount / totalChallenges) * 100) : 0;
   const allAssigned = challenges.every((challenge) => assignments[challenge.id] !== undefined);
   const selectedTile = activePlacement?.item || null;
+
+  const isLevelStarted =
+    answeredCount > 0 || Boolean(activePlacement) || toggledHints.size > 0 || finished;
+
+  const {
+    isLevelLocked,
+    isRestartDisabled,
+    restartTitle,
+    runRestart,
+  } = useActivityLifecycle({
+    student,
+    isFocusedMode,
+    allStudentsCompleted,
+    onResetStudentRound,
+    isLevelStarted,
+    finished,
+    defaultRestartTitle: "Recommencer",
+  });
+
+  const handleRestart = () => {
+    runRestart(() => {
+      const nextChallenges = buildChallengesForLevel(currentLevel);
+      resetForChallenges(nextChallenges, currentLevelRule);
+    });
+  };
+
+  const handleSelectLevel = (levelKey) => {
+    if (isLevelLocked) return;
+    setCurrentLevel(levelKey);
+    const nextChallenges = buildChallengesForLevel(levelKey);
+    const levelRule = configuredLevels[levelKey] || configuredLevels.level1;
+    resetForChallenges(nextChallenges, levelRule);
+  };
 
   return (
     <div id="match-additions-activity-root" className="space-y-2.5 sm:space-y-3">
@@ -442,7 +448,7 @@ const MatchAdditionsActivity = ({
         currentLevel={currentLevel}
         onSelectLevel={handleSelectLevel}
         getLevelButtonId={(levelKey) => `match-additions-bouton-${levelKey}`}
-        disableAllLevels={finished}
+        disableAllLevels={isLevelLocked}
         instructionClassName="block w-full text-sm text-slate-800 sm:text-base"
       />
 
@@ -672,9 +678,9 @@ const MatchAdditionsActivity = ({
           {
             id: "match-additions-restart-button",
             onClick: handleRestart,
-            disabled: restartLocked || !finished,
-            ariaLabel: "Recommencer",
-            title: "Recommencer",
+            disabled: isRestartDisabled,
+            ariaLabel: restartTitle,
+            title: restartTitle,
             icon: "↻",
             srText: "Recommencer",
             variant: allStudentsCompleted ? "warning" : "restart",

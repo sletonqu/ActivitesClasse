@@ -6,12 +6,14 @@ import ActivitySummaryCard from "../components/ActivitySummaryCard";
 import PlacementDropZone from "../components/PlacementDropZone";
 import PlacementTileButton from "../components/PlacementTileButton";
 import useHybridPlacementInteraction from "../hooks/useHybridPlacementInteraction";
+import useActivityLifecycle from "../hooks/useActivityLifecycle";
 import {
-  handleRoundRestart,
+  buildConfiguredLevels,
+  getConfiguredLevelKeys,
   getSafeDisplayText,
+  normalizeMinMaxRange,
   parseActivityContent,
   parsePositiveInt,
-  parseIntWithFallback,
   randomRotation,
   formatNumberWithThousandsSpace,
 } from "../utils/activityUtils";
@@ -103,8 +105,7 @@ function normalizeLevelRule(rule, fallbackRule) {
     parsePositiveInt(source.numbersPerRound, fallbackRule.numbersPerRound),
     totalNumbers
   );
-  const min = parseIntWithFallback(source.min, fallbackRule.min);
-  const max = parseIntWithFallback(source.max, fallbackRule.max);
+  const { min, max } = normalizeMinMaxRange(source, fallbackRule);
   const classifications = Array.isArray(source.classifications)
     ? source.classifications
     : fallbackRule.classifications;
@@ -113,8 +114,8 @@ function normalizeLevelRule(rule, fallbackRule) {
     label: source.label || fallbackRule.label,
     totalNumbers,
     numbersPerRound,
-    min: Math.min(min, max),
-    max: Math.max(min, max),
+    min,
+    max,
     classifications: classifications.length > 0 ? classifications : ["Pair", "Impair"],
   };
 }
@@ -132,28 +133,18 @@ const EvenOddClassificationActivity = ({
   onComplete,
   allStudentsCompleted = false,
   onResetStudentRound,
+  isFocusedMode = false,
 }) => {
   const parsedContent = useMemo(() => parseActivityContent(content), [content]);
   const defaultLevels = defaultEvenOddClassificationActivityContent.levels;
 
-  const configuredLevelKeys = useMemo(() => {
-    const parsedLevels = parsedContent?.levels;
-    if (!parsedLevels || typeof parsedLevels !== "object") {
-      return ALLOWED_LEVEL_KEYS;
-    }
-    const keys = ALLOWED_LEVEL_KEYS.filter((levelKey) => {
-      const levelRule = parsedLevels[levelKey];
-      return levelRule && typeof levelRule === "object";
-    });
-    return keys.length > 0 ? keys : ALLOWED_LEVEL_KEYS;
-  }, [parsedContent]);
+  const configuredLevelKeys = useMemo(
+    () => getConfiguredLevelKeys(parsedContent?.levels, ALLOWED_LEVEL_KEYS),
+    [parsedContent]
+  );
 
   const configuredLevels = useMemo(
-    () => ({
-      level1: normalizeLevelRule(parsedContent?.levels?.level1, defaultLevels.level1),
-      level2: normalizeLevelRule(parsedContent?.levels?.level2, defaultLevels.level2),
-      level3: normalizeLevelRule(parsedContent?.levels?.level3, defaultLevels.level3),
-    }),
+    () => buildConfiguredLevels(parsedContent?.levels, defaultLevels, normalizeLevelRule),
     [parsedContent, defaultLevels]
   );
 
@@ -181,10 +172,26 @@ const EvenOddClassificationActivity = ({
   } = useHybridPlacementInteraction({ disabled: loading || finished });
 
   const currentLevelRule = configuredLevels[currentLevel] || configuredLevels.level1;
-  const restartLocked = Boolean(student) && finished && !allStudentsCompleted;
   const answeredCount = Math.max(0, totalNumbersCount - visibleNumbers.length - remainingNumbers.length);
   const progressPercent = totalNumbersCount > 0 ? Math.round((answeredCount / totalNumbersCount) * 100) : 0;
   const selectedNumber = visibleNumbers.find((n) => n.id === selectedItemId) || null;
+
+  const isLevelStarted = answeredCount > 0 || Boolean(selectedItemId) || finished;
+  const {
+    isLevelLocked,
+    isRestartDisabled,
+    restartTitle,
+    runRestart,
+  } = useActivityLifecycle({
+    student,
+    isFocusedMode,
+    allStudentsCompleted,
+    onResetStudentRound,
+    isLevelStarted,
+    finished,
+    loading,
+    defaultRestartTitle: "Recommencer avec de nouveaux nombres",
+  });
 
   const displayTitle = getSafeDisplayText(
     parsedContent?.title,
@@ -309,17 +316,16 @@ const EvenOddClassificationActivity = ({
   };
 
   const handleSelectLevel = (levelKey) => {
-    if (loading || finished) {
+    if (loading || isLevelLocked) {
       return;
     }
     setCurrentLevel(levelKey);
   };
 
   const handleRestart = () => {
-    if (handleRoundRestart(allStudentsCompleted, onResetStudentRound)) {
-      return;
-    }
-    initializeNumbers(currentLevel);
+    runRestart(() => {
+      initializeNumbers(currentLevel);
+    });
   };
 
   return (
@@ -343,8 +349,9 @@ const EvenOddClassificationActivity = ({
         levels={configuredLevelKeys.map((levelKey) => ({
           key: levelKey,
           label: configuredLevels[levelKey].label,
-          disabled: loading || finished,
+          disabled: loading || isLevelLocked,
         }))}
+        disableAllLevels={loading || isLevelLocked}
         currentLevel={currentLevel}
         onSelectLevel={handleSelectLevel}
         getLevelButtonId={(levelKey) => `even-odd-level-${levelKey}`}
@@ -525,9 +532,9 @@ const EvenOddClassificationActivity = ({
           {
             id: "even-odd-restart-button",
             onClick: handleRestart,
-            disabled: loading || restartLocked || !finished,
-            ariaLabel: "Recommencer avec de nouveaux nombres",
-            title: "Recommencer avec de nouveaux nombres",
+            disabled: isRestartDisabled,
+            ariaLabel: restartTitle,
+            title: restartTitle,
             icon: "↻",
             srText: "Recommencer avec de nouveaux nombres",
             variant: allStudentsCompleted ? "warning" : "restart",

@@ -7,12 +7,14 @@ import PlacementDropZone from "../components/PlacementDropZone";
 import PlacementTileButton from "../components/PlacementTileButton";
 import { API_URL } from "../config/api";
 import useSlotPoolPlacement from "../hooks/useSlotPoolPlacement";
+import useActivityLifecycle from "../hooks/useActivityLifecycle";
 import {
+  buildConfiguredLevels,
   getSafeDisplayText,
-  handleRoundRestart,
   parseActivityContent,
   parsePositiveInt,
   randomRotation,
+  shuffleArray,
 } from "../utils/activityUtils";
 import { defaultAlphabeticalSortActivityContent } from "./defaults/AlphabeticalSortActivity.defaults";
 
@@ -39,15 +41,6 @@ function getAlphabeticalOrder(words) {
   return [...words].sort((a, b) =>
     normalizeWord(a).localeCompare(normalizeWord(b), "fr")
   );
-}
-
-function shuffleArray(array) {
-  const arr = array.slice();
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
 }
 
 function pickRandom(array) {
@@ -234,18 +227,14 @@ const AlphabeticalSortActivity = ({
   onComplete,
   allStudentsCompleted = false,
   onResetStudentRound,
+  isFocusedMode = false,
 }) => {
   const parsedContent = useMemo(() => parseActivityContent(content), [content]);
   const defaultLevels = defaultAlphabeticalSortActivityContent.levels;
 
   const configuredLevels = useMemo(
-    () => ({
-      level1: normalizeLevelRule(parsedContent?.levels?.level1, defaultLevels.level1),
-      level2: normalizeLevelRule(parsedContent?.levels?.level2, defaultLevels.level2),
-      level3: normalizeLevelRule(parsedContent?.levels?.level3, defaultLevels.level3),
-      level4: normalizeLevelRule(parsedContent?.levels?.level4, defaultLevels.level4),
-    }),
-    [parsedContent]
+    () => buildConfiguredLevels(parsedContent?.levels, defaultLevels, normalizeLevelRule),
+    [parsedContent, defaultLevels]
   );
 
   const initialLevel = ALLOWED_LEVEL_KEYS.includes(parsedContent?.defaultLevel)
@@ -284,7 +273,6 @@ const AlphabeticalSortActivity = ({
   const requestIdRef = useRef(0);
 
   // ── Dérivés ────────────────────────────────────────────────────────────────
-  const restartLocked = Boolean(student) && finished && !allStudentsCompleted;
   const totalSlots = correctOrder.length;
   const answeredCount = Object.keys(assignments).filter(
     (k) => assignments[k] !== undefined
@@ -293,6 +281,23 @@ const AlphabeticalSortActivity = ({
     totalSlots > 0 ? Math.round((answeredCount / totalSlots) * 100) : 0;
   const allAssigned = answeredCount === totalSlots && totalSlots > 0;
   const selectedTile = activePlacement?.item || null;
+
+  const isLevelStarted = answeredCount > 0 || Boolean(activePlacement) || finished;
+  const {
+    isLevelLocked,
+    isRestartDisabled,
+    restartTitle,
+    runRestart,
+  } = useActivityLifecycle({
+    student,
+    isFocusedMode,
+    allStudentsCompleted,
+    onResetStudentRound,
+    isLevelStarted,
+    finished,
+    loading: loadingWords,
+    defaultRestartTitle: "Recommencer",
+  });
 
   const displayTitle = getSafeDisplayText(
     parsedContent?.title,
@@ -425,12 +430,13 @@ const AlphabeticalSortActivity = ({
   };
 
   const handleRestart = () => {
-    if (handleRoundRestart(allStudentsCompleted, onResetStudentRound)) return;
-    loadWordsForLevel(currentLevel);
+    runRestart(() => {
+      loadWordsForLevel(currentLevel);
+    });
   };
 
   const handleSelectLevel = (levelKey) => {
-    if (loadingWords || finished) return;
+    if (loadingWords || isLevelLocked) return;
     setCurrentLevel(levelKey);
   };
 
@@ -462,17 +468,17 @@ const AlphabeticalSortActivity = ({
         levels={ALLOWED_LEVEL_KEYS.map((key) => ({
           key,
           label: configuredLevels[key].label,
-          disabled: loadingWords || finished,
+          disabled: loadingWords || isLevelLocked,
         }))}
         currentLevel={currentLevel}
         onSelectLevel={handleSelectLevel}
         getLevelButtonId={(key) => `alphabetical-sort-level-${key}`}
-        disableAllLevels={finished}
+        disableAllLevels={loadingWords || isLevelLocked}
         instructionClassName="block w-full text-sm text-slate-800 sm:text-base"
       />
 
       {/* Barre de progression */}
-      {!finished && !loadingWords && !loadingError && (
+      {!finished && (
         <ActivityStatus
           id="alphabetical-sort-status"
           progressBarId="alphabetical-sort-progress-bar"
@@ -725,9 +731,9 @@ const AlphabeticalSortActivity = ({
           {
             id: "alphabetical-sort-restart",
             onClick: handleRestart,
-            disabled: loadingWords || restartLocked || !finished,
-            ariaLabel: "Recommencer",
-            title: "Recommencer",
+            disabled: isRestartDisabled,
+            ariaLabel: restartTitle,
+            title: restartTitle,
             icon: "↻",
             srText: "Recommencer",
             variant: allStudentsCompleted ? "warning" : "restart",

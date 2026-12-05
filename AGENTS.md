@@ -17,12 +17,12 @@ Lors d'une modification des interfaces de gestion (`*ManagementPanel.js`) :
 ## 3. Règles Métier : Activités Interactives
 Lorsque la tâche concerne la création ou la modification d'une activité dans `frontend/src/activities/` :
 - **Contrat de robustesse** : Toute activité doit savoir se charger et utiliser des valeurs par défaut si sa prop configuration (`content`) est vide (`{}`).
-- **Comportement des boutons selon les 3 modes d'exécution** :
+- **Comportement des boutons selon les 3 modes d'exécution** : Utiliser impérativement le hook partagé `useActivityLifecycle` (`frontend/src/hooks/useActivityLifecycle.js`) pour toute activité notée :
   - **Mode Démo** (`!student`) : Pour donner toute liberté à l'enseignant, les boutons de niveaux et le bouton `Recommencer` sont activables à tout moment (sauf chargement). Aucun enregistrement de résultat n'est tenté.
-  - **Mode Élève Groupe** (`student && !isFocusedMode`) : Les boutons de niveaux et `Recommencer` sont verrouillés dès qu'un niveau est démarré (`isLevelStarted`), et **restent verrouillés** lorsque le résultat s'affiche (`finished`), en attente du passage de l'élève suivant (sauf si `allStudentsCompleted === true` pour réinitialiser le groupe). Protéger impérativement les `useEffect` pour que l'écran de score ne soit pas écrasé par un rechargement automatique.
-  - **Mode Focus** (`isFocusedMode`) : Niveaux et `Recommencer` sont verrouillés pendant le déroulement du niveau, mais **réactivés en fin d'activité** (`finished`) pour permettre à l'élève de recommencer ou de changer de niveau à volonté.
+  - **Mode Élève Groupe** (`student && !isFocusedMode`) : Les boutons de niveaux sont verrouillés dès qu'un niveau est démarré (`isLevelStarted`) et **restent verrouillés** lorsque le résultat s'affiche (`finished`), en attente du passage de l'élève suivant ; `Recommencer` reste verrouillé tant que `allStudentsCompleted !== true` (réinitialisation du groupe). Protéger impérativement les `useEffect` pour que l'écran de score ne soit pas écrasé par un rechargement automatique.
+  - **Mode Focus** (`student && isFocusedMode`) : Les boutons de niveaux sont verrouillés pendant le déroulement (`isLevelStarted && !finished`) et `Recommencer` reste verrouillé tant que `!finished` ; les deux sont **réactivés en fin d'activité** (`finished`) pour permettre à l'élève de recommencer ou de changer de niveau à volonté.
   - **Bouton Valider** : Actif uniquement lorsqu'un niveau est en cours et qu'une réponse valide est prête (`isAnswerReady`), dans tous les modes.
-  - **Redémarrage** : Toujours appeler `handleRoundRestart(allStudentsCompleted, onResetStudentRound)` avec ses 2 arguments positionnels avant de tenter un rechargement local.
+  - **Redémarrage** : Utiliser `runRestart(onLocalRestart)` retourné par `useActivityLifecycle` (qui vérifie `isRestartDisabled` puis appelle `handleRoundRestart(allStudentsCompleted, onResetStudentRound)` avec ses 2 arguments positionnels avant tout rechargement local).
 - **Gestion des Niveaux** : Si l'activité est nivelée, garantir que l'appel `onComplete` renverra bien la clé du niveau (`levelKey`) et le label lisible (`levelLabel`).
 - **Structure visuelle et organisation des blocs** : Maintenir impérativement le découpage conventionnel unifié :
   - `ActivityHero` (id `${idPrefix}-hero`) : En-tête avec titre, consigne, badges et niveaux.

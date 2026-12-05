@@ -45,6 +45,7 @@ import ActivityActionsBar from "../components/ActivityActionsBar";
 import ActivityStatus from "../components/ActivityStatus";
 import ActivitySummaryCard from "../components/ActivitySummaryCard";
 import ActivityFeedbackMessage from "../components/ActivityFeedbackMessage";
+import useActivityLifecycle from "../hooks/useActivityLifecycle";
 import { parseActivityContent } from "../utils/activityUtils";
 import { default<NomActivite>ActivityContent } from "./defaults/<NomActivite>Activity.defaults";
 
@@ -88,55 +89,39 @@ const MonActiviteActivity = ({
 }) => {
 ```
 
-#### 2. Variables de mode et de verrouillage recommandées
+#### 2. Hook unifié `useActivityLifecycle` (obligatoire pour toute activité notée)
+Utiliser `useActivityLifecycle` plutôt que de recalculer manuellement les verrous des 3 modes :
 ```jsx
-const isDemoMode = !student;
-const isFocusMode = Boolean(isFocusedMode);
-const isGroupStudentMode = Boolean(student) && !isFocusMode;
-
 // Indique si le niveau actuel a débuté (au moins une interaction ou progression)
 const isLevelStarted = currentStepIndex > 0 || hasInteracted || finished;
 
-// Verrouillage des boutons de sélection de niveau
-const isLevelLocked = isDemoMode
-  ? false
-  : isGroupStudentMode
-    ? isLevelStarted || finished  // En mode groupe : verrouillé dès qu'on a commencé ET à la fin
-    : !finished && isLevelStarted; // En mode focus : verrouillé uniquement pendant le cours du niveau
-
-// Verrouillage du bouton Recommencer
-let isRestartDisabled = false;
-if (loading) {
-  isRestartDisabled = true;
-} else if (isDemoMode) {
-  isRestartDisabled = false; // L'enseignant a toute liberté
-} else if (isGroupStudentMode) {
-  isRestartDisabled = !allStudentsCompleted; // Verrouillé jusqu'à ce que tous les élèves aient fini
-} else if (isFocusMode) {
-  isRestartDisabled = !finished; // L'élève peut recommencer une fois la série achevée
-}
-
-// Titre / infobulle du bouton Recommencer
-const restartTitle = isGroupStudentMode && finished && !allStudentsCompleted
-  ? "En attente que tous les élèves terminent..."
-  : allStudentsCompleted && student
-    ? "Recommencer et réinitialiser la liste des élèves"
-    : "Recommencer avec d'autres exercices";
+const {
+  isDemoMode,
+  isFocusMode,
+  isGroupStudentMode,
+  isLevelLocked,
+  isRestartDisabled,
+  restartTitle,
+  runRestart,
+} = useActivityLifecycle({
+  student,
+  isFocusedMode,
+  allStudentsCompleted,
+  onResetStudentRound,
+  isLevelStarted,
+  finished,
+  loading,
+  defaultRestartTitle: "Recommencer avec d'autres exercices",
+});
 ```
 
 #### 3. Logique du bouton Recommencer (`handleRestart`)
-La fonction utilitaire `handleRoundRestart` attend **deux arguments positionnels** `(allStudentsCompleted, onResetStudentRound)`. Ne jamais lui passer d'objet d'options :
+`runRestart` vérifie automatiquement `isRestartDisabled`, appelle `handleRoundRestart(allStudentsCompleted, onResetStudentRound)` avec ses 2 arguments positionnels, et n'exécute le callback local que si la ronde n'a pas été réinitialisée globalement :
 ```jsx
 const handleRestart = () => {
-  if (isRestartDisabled) {
-    return;
-  }
-  // Si tous les élèves ont terminé leur tour en mode groupe, réinitialiser la ronde globale
-  if (handleRoundRestart(allStudentsCompleted, onResetStudentRound)) {
-    return;
-  }
-  // Sinon, recharger localement l'exercice pour le niveau courant
-  loadExerciseForLevel(currentLevel);
+  runRestart(() => {
+    loadExerciseForLevel(currentLevel);
+  });
 };
 ```
 
@@ -206,9 +191,9 @@ Le rendu doit suivre strictement cet ordre vertical :
 >     {
 >       id: "mon-activite-restart-button",
 >       onClick: handleRestart,
->       disabled: restartLocked || (Boolean(student) && !finished),
->       ariaLabel: "Recommencer",
->       title: "Recommencer",
+>       disabled: isRestartDisabled,
+>       ariaLabel: restartTitle,
+>       title: restartTitle,
 >       icon: "↻",
 >       srText: "Recommencer",
 >       variant: allStudentsCompleted ? "warning" : "restart",
@@ -228,13 +213,19 @@ Le rendu doit suivre strictement cet ordre vertical :
 | `ActivityIconButton`               | Bouton avec icône                                     |
 | `PlacementDropZone`                | Zone de dépôt pour le drag & drop                     |
 | `PlacementTileButton`              | Tuile déplaçable/cliquable                            |
+| `useActivityLifecycle`             | Gestion unifiée des 3 modes (Démo/Groupe/Focus)       |
+| `useAutoDismissMessage`            | Affichage temporaire avec fondu pour le feedback      |
 | `useHybridPlacementInteraction`    | Hook pour le drag & drop + clic combinés              |
 | `useSlotPoolPlacement`             | Hook pour la gestion de placement par pools           |
 
 ### Utilitaires disponibles (`activityUtils.js`)
 
 - `parseActivityContent(content, defaults)` — Fusion robuste config + défauts
-- `handleRoundRestart(...)` — Reset d'un round
+- `buildConfiguredLevels(rawLevels, defaultLevels, normalizeRule)` — Normalisation des règles de niveaux
+- `getConfiguredLevelKeys(rawLevels, allowedKeys)` — Filtrage des niveaux réellement configurés
+- `normalizeMinMaxRange(source, fallback, defaultMin, defaultMax)` — Normalisation bornes `{ min, max }`
+- `shuffleArray(array)` — Mélange Fisher-Yates immuable
+- `handleRoundRestart(allStudentsCompleted, onResetStudentRound)` — Reset d'un round (encapsulé par `useActivityLifecycle().runRestart`)
 - `getSafeDisplayText(text)` — Affichage sécurisé
 - `parsePositiveInt(val, fallback)` — Parse entier positif
 - `parseIntWithFallback(val, fallback)` — Parse entier avec fallback
