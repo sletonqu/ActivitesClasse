@@ -286,7 +286,8 @@ export function shuffleChoices(correctWord, distractors = [], fallbackPool = [])
   return choices;
 }
 
-export function normalizeWordEntry(entry, index = 0) {
+export function normalizeWordEntry(entry, index = 0, options = {}) {
+  const forceDiscovery = Boolean(options?.forceDiscovery);
   const word = String(entry?.word || `mot ${index + 1}`).trim();
   const nature = String(entry?.nature || "mot").trim();
   const definition = String(
@@ -301,9 +302,14 @@ export function normalizeWordEntry(entry, index = 0) {
   const distractors = Array.isArray(entry?.distractors)
     ? entry.distractors.map((d) => String(d || "").trim()).filter(Boolean)
     : [];
-  const phase = entry?.phase === "revision" ? "revision" : "discovery";
-  const stage =
-    entry?.stage || (phase === "revision" ? "reviewing" : "learning");
+  const phase = forceDiscovery
+    ? "discovery"
+    : entry?.phase === "revision"
+      ? "revision"
+      : "discovery";
+  const stage = forceDiscovery
+    ? "learning"
+    : entry?.stage || (phase === "revision" ? "reviewing" : "learning");
 
   return {
     id: entry?.id || index + 1,
@@ -315,11 +321,50 @@ export function normalizeWordEntry(entry, index = 0) {
     sentence2_cloze: sentence2,
     distractors: distractors.length >= 2 ? distractors.slice(0, 2) : [...distractors, "autre", "possible"].slice(0, 2),
     image_url: entry?.image_url || entry?.imageUrl || "",
+    position: Number(entry?.position || index + 1),
     phase,
     stage,
-    tier_index: Number(entry?.tier_index || 0),
-    consecutive_successes: Number(entry?.consecutive_successes || 0),
+    tier_index: forceDiscovery ? 0 : Number(entry?.tier_index || 0),
+    consecutive_successes: forceDiscovery ? 0 : Number(entry?.consecutive_successes || 0),
   };
+}
+
+export function filterAndSortActiveSequencesForLevel(sequences, schoolLevel) {
+  if (!Array.isArray(sequences)) {
+    return [];
+  }
+  const normalizedTargetLevel = String(schoolLevel || "")
+    .trim()
+    .toUpperCase();
+
+  return sequences
+    .filter((seq) => {
+      if (!seq || typeof seq !== "object") return false;
+      const status = String(seq.status || "").trim().toLowerCase();
+      if (status !== "active") return false;
+      if (!normalizedTargetLevel) return true;
+      return String(seq.level || "").trim().toUpperCase() === normalizedTargetLevel;
+    })
+    .slice()
+    .sort((a, b) => {
+      const posDiff = (Number(a.position) || 0) - (Number(b.position) || 0);
+      if (posDiff !== 0) return posDiff;
+      return (Number(a.id) || 0) - (Number(b.id) || 0);
+    });
+}
+
+export function prepareDemoSequenceWords(words = []) {
+  if (!Array.isArray(words)) {
+    return [];
+  }
+  return words
+    .slice()
+    .sort((a, b) => {
+      const posDiff = (Number(a?.position) || 0) - (Number(b?.position) || 0);
+      if (posDiff !== 0) return posDiff;
+      return (Number(a?.id) || 0) - (Number(b?.id) || 0);
+    })
+    .map((entry, idx) => normalizeWordEntry(entry, idx, { forceDiscovery: true }));
 }
 
 export function getStepsForWord(wordObj) {
@@ -348,6 +393,7 @@ const VocabularyLearningActivity = ({
   allStudentsCompleted = false,
   onResetStudentRound,
   isFocusedMode = false,
+  initialDemoSequences = null,
 }) => {
   const parsedContent = useMemo(
     () => parseActivityContent(content, defaultVocabularyLearningActivityContent),
@@ -366,11 +412,31 @@ const VocabularyLearningActivity = ({
       parsedContent.maxRevisionsPerSession,
       defaultVocabularyLearningActivityContent.maxRevisionsPerSession
     );
+    const explicitRootSchoolLevel = String(parsedContent.level || "")
+      .trim()
+      .toUpperCase();
+    const rawLevelKeys = Object.keys(rawLevels).filter(
+      (key) => rawLevels[key] && typeof rawLevels[key] === "object"
+    );
+    const hasSingleRawLevel = rawLevelKeys.length === 1;
 
-    return {
+    const resolveSchoolLevel = (levelRule, defaultSchoolLevel) => {
+      const explicitFromRule = String(levelRule?.schoolLevel || levelRule?.level || "")
+        .trim()
+        .toUpperCase();
+      if (explicitFromRule) {
+        return explicitFromRule;
+      }
+      if (hasSingleRawLevel && explicitRootSchoolLevel) {
+        return explicitRootSchoolLevel;
+      }
+      return defaultSchoolLevel;
+    };
+
+    const baseLevels = {
       level1: {
         label: getSafeDisplayText(rawLevels.level1?.label, "CE1"),
-        schoolLevel: "CE1",
+        schoolLevel: resolveSchoolLevel(rawLevels.level1, "CE1"),
         wordCount: parsePositiveInt(rawLevels.level1?.wordCount, rootWordCount),
         maxRevisionsPerSession: parsePositiveInt(
           rawLevels.level1?.maxRevisionsPerSession,
@@ -380,7 +446,7 @@ const VocabularyLearningActivity = ({
       },
       level2: {
         label: getSafeDisplayText(rawLevels.level2?.label, "CE2"),
-        schoolLevel: "CE2",
+        schoolLevel: resolveSchoolLevel(rawLevels.level2, "CE2"),
         wordCount: parsePositiveInt(rawLevels.level2?.wordCount, rootWordCount),
         maxRevisionsPerSession: parsePositiveInt(
           rawLevels.level2?.maxRevisionsPerSession,
@@ -389,12 +455,30 @@ const VocabularyLearningActivity = ({
         skill: rawLevels.level2?.skill || parsedContent.skill,
       },
     };
+
+    rawLevelKeys.forEach((key) => {
+      if (baseLevels[key]) return;
+      const rule = rawLevels[key];
+      const fallbackSchool = explicitRootSchoolLevel || "CE1";
+      baseLevels[key] = {
+        label: getSafeDisplayText(rule?.label, key),
+        schoolLevel: resolveSchoolLevel(rule, fallbackSchool),
+        wordCount: parsePositiveInt(rule?.wordCount, rootWordCount),
+        maxRevisionsPerSession: parsePositiveInt(
+          rule?.maxRevisionsPerSession,
+          rootMaxRevisions
+        ),
+        skill: rule?.skill || parsedContent.skill,
+      };
+    });
+
+    return baseLevels;
   }, [parsedContent]);
 
   const configuredLevelKeys = useMemo(() => {
     const parsedLevels = parsedContent?.levels;
     if (parsedLevels && typeof parsedLevels === "object") {
-      const keys = ALLOWED_LEVEL_KEYS.filter((levelKey) => {
+      const keys = Object.keys(parsedLevels).filter((levelKey) => {
         const levelRule = parsedLevels[levelKey];
         return levelRule && typeof levelRule === "object";
       });
@@ -423,17 +507,19 @@ const VocabularyLearningActivity = ({
     const explicitSchoolLevel = String(parsedContent.level || "")
       .trim()
       .toUpperCase();
-    if (explicitSchoolLevel === "CE2" && configuredLevelKeys.includes("level2")) {
-      return "level2";
-    }
-    if (explicitSchoolLevel === "CE1" && configuredLevelKeys.includes("level1")) {
-      return "level1";
-    }
     if (configuredLevelKeys.includes(parsedContent.defaultLevel)) {
       return parsedContent.defaultLevel;
     }
+    if (explicitSchoolLevel) {
+      const matchingKey = configuredLevelKeys.find(
+        (key) => normalizedLevels[key]?.schoolLevel === explicitSchoolLevel
+      );
+      if (matchingKey) {
+        return matchingKey;
+      }
+    }
     return configuredLevelKeys[0] || "level1";
-  }, [configuredLevelKeys, parsedContent.defaultLevel, parsedContent.level]);
+  }, [configuredLevelKeys, normalizedLevels, parsedContent.defaultLevel, parsedContent.level]);
 
   const [currentLevel, setCurrentLevel] = useState(initialLevelKey);
 
@@ -448,14 +534,44 @@ const VocabularyLearningActivity = ({
     normalizedLevels[configuredLevelKeys[0]] ||
     normalizedLevels.level1;
 
+  const initialDemoActiveSequences = useMemo(() => {
+    if (student || !Array.isArray(initialDemoSequences)) {
+      return [];
+    }
+    const initialRule = normalizedLevels[initialLevelKey] || normalizedLevels.level1;
+    return filterAndSortActiveSequencesForLevel(initialDemoSequences, initialRule.schoolLevel);
+  }, [initialDemoSequences, initialLevelKey, normalizedLevels, student]);
+
+  const [demoSequences, setDemoSequences] = useState(initialDemoActiveSequences);
+  const [selectedDemoSequenceId, setSelectedDemoSequenceId] = useState(
+    () => initialDemoActiveSequences[0]?.id ?? null
+  );
+  const [hasLoadedDemoSequences, setHasLoadedDemoSequences] = useState(
+    () => !student && Array.isArray(initialDemoSequences)
+  );
+  const [demoSequenceEndReached, setDemoSequenceEndReached] = useState(false);
+
   const [sessionWords, setSessionWords] = useState(() => {
     const initialRule = normalizedLevels[initialLevelKey] || normalizedLevels.level1;
+    const isInitialDemo = !student;
+
+    if (isInitialDemo) {
+      if (Array.isArray(parsedContent.words) && parsedContent.words.length > 0) {
+        return prepareDemoSequenceWords(parsedContent.words);
+      }
+      if (initialDemoActiveSequences.length > 0) {
+        return prepareDemoSequenceWords(initialDemoActiveSequences[0].words || []);
+      }
+      const pool = DEFAULT_VOCABULARY_WORDS[initialRule.schoolLevel] || DEFAULT_VOCABULARY_WORDS.CE1;
+      return prepareDemoSequenceWords(pool);
+    }
+
     const targetCount = initialRule.wordCount || 10;
     if (Array.isArray(parsedContent.words) && parsedContent.words.length > 0) {
-      return parsedContent.words.slice(0, targetCount).map(normalizeWordEntry);
+      return parsedContent.words.slice(0, targetCount).map((entry, idx) => normalizeWordEntry(entry, idx));
     }
     const pool = DEFAULT_VOCABULARY_WORDS[initialRule.schoolLevel] || DEFAULT_VOCABULARY_WORDS.CE1;
-    return pool.slice(0, targetCount).map(normalizeWordEntry);
+    return pool.slice(0, targetCount).map((entry, idx) => normalizeWordEntry(entry, idx));
   });
   const [loading, setLoading] = useState(false);
   const [upToDateInfo, setUpToDateInfo] = useState(null);
@@ -505,6 +621,7 @@ const VocabularyLearningActivity = ({
   const [wordScoresMap, setWordScoresMap] = useState({});
 
   const lastLoadSignatureRef = useRef("");
+  const loadRequestIdRef = useRef(0);
 
   const isLevelStarted =
     currentWordIndex > 0 || currentStepIndex > 0 || hasInteracted || finished;
@@ -523,7 +640,9 @@ const VocabularyLearningActivity = ({
     isLevelStarted,
     finished,
     loading,
-    defaultRestartTitle: "Recommencer avec une nouvelle session",
+    defaultRestartTitle: !student
+      ? "Revenir au premier mot de la séquence"
+      : "Recommencer avec une nouvelle session",
   });
 
   const resetSessionState = useCallback((wordsToUse, upToDatePayload = null) => {
@@ -537,34 +656,164 @@ const VocabularyLearningActivity = ({
     setFeedbackBanner(null);
     setHasInteracted(false);
     setFinished(false);
+    setDemoSequenceEndReached(false);
     setFinalScoreOn20(0);
     setWordScoresMap({});
   }, []);
 
+  const loadWordsForDemoSequence = useCallback(
+    async (sequence, requestId = null) => {
+      if (!sequence) {
+        resetSessionState([], null);
+        return;
+      }
+
+      if (Array.isArray(sequence.words)) {
+        resetSessionState(prepareDemoSequenceWords(sequence.words), null);
+        return;
+      }
+
+      const activeRequestId = requestId ?? ++loadRequestIdRef.current;
+      setLoading(true);
+      try {
+        const resp = await fetch(
+          `${API_URL}/vocabulary/words?sequenceId=${encodeURIComponent(sequence.id)}`
+        );
+        if (activeRequestId !== loadRequestIdRef.current) {
+          return;
+        }
+        if (resp.ok) {
+          const wordsData = await resp.json();
+          if (activeRequestId !== loadRequestIdRef.current) {
+            return;
+          }
+          if (Array.isArray(wordsData)) {
+            resetSessionState(prepareDemoSequenceWords(wordsData), null);
+            return;
+          }
+        }
+      } catch {
+        // Repli silencieux si hors-ligne
+      } finally {
+        if (activeRequestId === loadRequestIdRef.current) {
+          setLoading(false);
+        }
+      }
+
+      if (activeRequestId === loadRequestIdRef.current) {
+        resetSessionState([], null);
+      }
+    },
+    [resetSessionState]
+  );
+
   const loadSessionForLevel = useCallback(
     async (levelKey, forcePractice = false) => {
+      const requestId = ++loadRequestIdRef.current;
       const rule = normalizedLevels[levelKey] || normalizedLevels.level1;
       const schoolLevel = rule.schoolLevel || "CE1";
       const targetWordCount = rule.wordCount || 10;
       const maxRevisions = rule.maxRevisionsPerSession || 6;
 
+      const fallbackPool =
+        DEFAULT_VOCABULARY_WORDS[schoolLevel] || DEFAULT_VOCABULARY_WORDS.CE1;
+
+      // Mode Démo : séquences actives du niveau sélectionné, phase découverte uniquement, tous les mots dans l'ordre
+      if (isDemoMode) {
+        if (Array.isArray(parsedContent.words) && parsedContent.words.length > 0) {
+          setDemoSequences([]);
+          setSelectedDemoSequenceId(null);
+          setHasLoadedDemoSequences(false);
+          resetSessionState(prepareDemoSequenceWords(parsedContent.words), null);
+          return;
+        }
+
+        if (Array.isArray(initialDemoSequences)) {
+          const activeForLevel = filterAndSortActiveSequencesForLevel(
+            initialDemoSequences,
+            schoolLevel
+          );
+          setDemoSequences(activeForLevel);
+          setHasLoadedDemoSequences(true);
+          if (activeForLevel.length > 0) {
+            setSelectedDemoSequenceId(activeForLevel[0].id);
+            resetSessionState(prepareDemoSequenceWords(activeForLevel[0].words || []), null);
+          } else {
+            setSelectedDemoSequenceId(null);
+            resetSessionState(prepareDemoSequenceWords(fallbackPool), null);
+          }
+          return;
+        }
+
+        setLoading(true);
+        try {
+          const params = new URLSearchParams();
+          params.set("level", schoolLevel);
+          params.set("status", "active");
+
+          const resp = await fetch(`${API_URL}/vocabulary/sequences?${params.toString()}`);
+          if (requestId !== loadRequestIdRef.current) {
+            return;
+          }
+
+          if (resp.ok) {
+            const data = await resp.json();
+            if (requestId !== loadRequestIdRef.current) {
+              return;
+            }
+
+            if (Array.isArray(data)) {
+              const activeForLevel = filterAndSortActiveSequencesForLevel(data, schoolLevel);
+              setDemoSequences(activeForLevel);
+              setHasLoadedDemoSequences(true);
+
+              if (activeForLevel.length > 0) {
+                const firstSequence = activeForLevel[0];
+                setSelectedDemoSequenceId(firstSequence.id);
+                await loadWordsForDemoSequence(firstSequence, requestId);
+                return;
+              }
+
+              setSelectedDemoSequenceId(null);
+              resetSessionState(prepareDemoSequenceWords(fallbackPool), null);
+              return;
+            }
+          }
+        } catch {
+          // Repli silencieux sur les mots par défaut (ex: hors-ligne ou tests unitaires)
+        } finally {
+          if (requestId === loadRequestIdRef.current) {
+            setLoading(false);
+          }
+        }
+
+        if (requestId === loadRequestIdRef.current) {
+          setDemoSequences([]);
+          setSelectedDemoSequenceId(null);
+          setHasLoadedDemoSequences(false);
+          resetSessionState(prepareDemoSequenceWords(fallbackPool), null);
+        }
+        return;
+      }
+
+      // Mode Élève : parcours d'apprentissage adaptatif
+      setDemoSequences([]);
+      setSelectedDemoSequenceId(null);
+      setHasLoadedDemoSequences(false);
+
       // Si des mots sont passés directement dans content.words (ex: test ou config locale)
       if (Array.isArray(parsedContent.words) && parsedContent.words.length > 0) {
         const directWords = parsedContent.words
           .slice(0, targetWordCount)
-          .map(normalizeWordEntry);
+          .map((entry, idx) => normalizeWordEntry(entry, idx));
         resetSessionState(directWords, null);
         return;
       }
 
-      const fallbackPool =
-        DEFAULT_VOCABULARY_WORDS[schoolLevel] || DEFAULT_VOCABULARY_WORDS.CE1;
       const fallbackWords = fallbackPool
         .slice(0, targetWordCount)
-        .map(normalizeWordEntry);
+        .map((entry, idx) => normalizeWordEntry(entry, idx));
 
-      // En mode démo sans séquence configurée, initialiser immédiatement les mots par défaut
-      // tout en tentant de récupérer une éventuelle séquence active en base
       setLoading(true);
       try {
         const params = new URLSearchParams();
@@ -582,8 +831,14 @@ const VocabularyLearningActivity = ({
         }
 
         const resp = await fetch(`${API_URL}/vocabulary/session?${params.toString()}`);
+        if (requestId !== loadRequestIdRef.current) {
+          return;
+        }
         if (resp.ok) {
           const data = await resp.json();
+          if (requestId !== loadRequestIdRef.current) {
+            return;
+          }
           if (data?.upToDate && !forcePractice) {
             resetSessionState([], {
               nextReviewDate: data.nextReviewDate || null,
@@ -592,39 +847,60 @@ const VocabularyLearningActivity = ({
             return;
           }
           if (Array.isArray(data?.words) && data.words.length > 0) {
-            resetSessionState(data.words.map(normalizeWordEntry), null);
+            resetSessionState(
+              data.words.map((entry, idx) => normalizeWordEntry(entry, idx)),
+              null
+            );
             return;
           }
         }
       } catch {
         // Repli silencieux sur les mots par défaut (ex: hors-ligne ou tests unitaires)
       } finally {
-        setLoading(false);
+        if (requestId === loadRequestIdRef.current) {
+          setLoading(false);
+        }
       }
 
-      resetSessionState(fallbackWords, null);
+      if (requestId === loadRequestIdRef.current) {
+        resetSessionState(fallbackWords, null);
+      }
     },
-    [normalizedLevels, parsedContent.sequenceId, parsedContent.words, resetSessionState, student?.id]
+    [
+      initialDemoSequences,
+      isDemoMode,
+      loadWordsForDemoSequence,
+      normalizedLevels,
+      parsedContent.sequenceId,
+      parsedContent.words,
+      resetSessionState,
+      student?.id,
+    ]
   );
 
   const currentLoadSignature = useMemo(() => {
     return JSON.stringify({
       level: currentLevel,
+      schoolLevel: currentLevelRule.schoolLevel,
       studentId: student?.id || "demo",
-      sequenceId: parsedContent.sequenceId || null,
-      wordCount: currentLevelRule.wordCount,
+      sequenceId: isDemoMode ? null : parsedContent.sequenceId || null,
+      wordCount: isDemoMode ? "all" : currentLevelRule.wordCount,
       customWordsCount: Array.isArray(parsedContent.words) ? parsedContent.words.length : 0,
+      initialDemoCount: Array.isArray(initialDemoSequences) ? initialDemoSequences.length : null,
     });
   }, [
     currentLevel,
+    currentLevelRule.schoolLevel,
     currentLevelRule.wordCount,
+    initialDemoSequences,
+    isDemoMode,
     parsedContent.sequenceId,
     parsedContent.words,
     student?.id,
   ]);
 
   useEffect(() => {
-    if (finished) {
+    if (!isDemoMode && finished) {
       return;
     }
     if (lastLoadSignatureRef.current === currentLoadSignature) {
@@ -632,7 +908,7 @@ const VocabularyLearningActivity = ({
     }
     lastLoadSignatureRef.current = currentLoadSignature;
     void loadSessionForLevel(currentLevel, false);
-  }, [currentLevel, currentLoadSignature, finished, loadSessionForLevel]);
+  }, [currentLevel, currentLoadSignature, finished, isDemoMode, loadSessionForLevel]);
 
   const currentWord = sessionWords[currentWordIndex] || null;
   const currentWordSteps = useMemo(
@@ -668,9 +944,9 @@ const VocabularyLearningActivity = ({
       calculateVocabularyProgressPercent(
         completedStepsCount,
         totalStepsInSession,
-        finished
+        finished || demoSequenceEndReached
       ),
-    [completedStepsCount, totalStepsInSession, finished]
+    [completedStepsCount, totalStepsInSession, finished, demoSequenceEndReached]
   );
 
   const finishSession = useCallback(
@@ -749,34 +1025,49 @@ const VocabularyLearningActivity = ({
 
   const advanceToNextStepOrFinish = useCallback(
     (nextScoresMap) => {
-      setSelectedChoice("");
-      setAttemptCount(0);
-      setEliminatedChoices([]);
-
       if (currentStepIndex + 1 < currentWordSteps.length) {
+        setSelectedChoice("");
+        setAttemptCount(0);
+        setEliminatedChoices([]);
         setCurrentStepIndex((prev) => prev + 1);
-        return;
+        return false;
       }
 
       if (currentWordIndex + 1 < sessionWords.length) {
+        setSelectedChoice("");
+        setAttemptCount(0);
+        setEliminatedChoices([]);
         setCurrentWordIndex((prev) => prev + 1);
         setCurrentStepIndex(0);
-        return;
+        return false;
       }
 
+      // En mode Démo : pas d'écran de score final ni de parcours d'apprentissage
+      if (isDemoMode) {
+        setAttemptCount(0);
+        setEliminatedChoices([]);
+        setDemoSequenceEndReached(true);
+        return true;
+      }
+
+      setSelectedChoice("");
+      setAttemptCount(0);
+      setEliminatedChoices([]);
       void finishSession(nextScoresMap);
+      return true;
     },
     [
       currentStepIndex,
       currentWordIndex,
       currentWordSteps.length,
       finishSession,
+      isDemoMode,
       sessionWords.length,
     ]
   );
 
   const handleValidate = () => {
-    if (finished || !currentWord) return;
+    if (finished || !currentWord || (isDemoMode && demoSequenceEndReached)) return;
 
     setHasInteracted(true);
 
@@ -810,15 +1101,26 @@ const VocabularyLearningActivity = ({
       };
       setWordScoresMap(nextScoresMap);
 
+      const reachedEnd = advanceToNextStepOrFinish(nextScoresMap);
+      if (isDemoMode && reachedEnd) {
+        setSelectedChoice(currentWord.word);
+      }
+
       setFeedbackBanner({
         type: attemptCount === 0 ? "success" : "warning",
-        text:
-          attemptCount === 0
+        text: isDemoMode
+          ? attemptCount === 0
+            ? reachedEnd
+              ? `✅ Bravo ! « ${currentWord.word} » est la bonne réponse — fin de la séquence !`
+              : `✅ Bravo ! « ${currentWord.word} » est la bonne réponse.`
+            : reachedEnd
+              ? `🟠 Bien rattrapé au 2e essai avec « ${currentWord.word} » — fin de la séquence !`
+              : `🟠 Bien rattrapé au 2e essai avec « ${currentWord.word} ».`
+          : attemptCount === 0
             ? `✅ Bravo ! « ${currentWord.word} » est la bonne réponse (+1 pt).`
             : `🟠 Bien rattrapé au 2e essai avec « ${currentWord.word} » (+0,5 pt).`,
       });
 
-      advanceToNextStepOrFinish(nextScoresMap);
       return;
     }
 
@@ -846,18 +1148,68 @@ const VocabularyLearningActivity = ({
     }
 
     // 2e échec : révéler la bonne réponse et passer à la suite (0 pt)
+    const reachedEnd = advanceToNextStepOrFinish(updatedWithError);
+    if (isDemoMode && reachedEnd) {
+      setSelectedChoice(currentWord.word);
+    }
     setFeedbackBanner({
       type: "error",
-      text: `❌ Dommage ! La bonne réponse était « ${currentWord.word} » (0 pt).`,
+      text: isDemoMode
+        ? reachedEnd
+          ? `❌ Dommage ! La bonne réponse était « ${currentWord.word} » — fin de la séquence.`
+          : `❌ Dommage ! La bonne réponse était « ${currentWord.word} ».`
+        : `❌ Dommage ! La bonne réponse était « ${currentWord.word} » (0 pt).`,
     });
-    advanceToNextStepOrFinish(updatedWithError);
   };
 
   const handleRestart = () => {
     runRestart(() => {
+      if (isDemoMode) {
+        if (sessionWords.length > 0) {
+          resetSessionState(sessionWords, null);
+        } else {
+          lastLoadSignatureRef.current = "";
+          void loadSessionForLevel(currentLevel, false);
+        }
+        return;
+      }
       lastLoadSignatureRef.current = "";
       void loadSessionForLevel(currentLevel, false);
     });
+  };
+
+  const handleDemoPreviousWord = () => {
+    if (!isDemoMode || loading || currentWordIndex <= 0) {
+      return;
+    }
+    setCurrentWordIndex((prev) => Math.max(0, prev - 1));
+    setCurrentStepIndex(0);
+    setSelectedChoice("");
+    setAttemptCount(0);
+    setEliminatedChoices([]);
+    setFeedbackBanner(null);
+    setDemoSequenceEndReached(false);
+  };
+
+  const handleDemoNextWord = () => {
+    if (!isDemoMode || loading || currentWordIndex >= sessionWords.length - 1) {
+      return;
+    }
+    setCurrentWordIndex((prev) => Math.min(sessionWords.length - 1, prev + 1));
+    setCurrentStepIndex(0);
+    setSelectedChoice("");
+    setAttemptCount(0);
+    setEliminatedChoices([]);
+    setFeedbackBanner(null);
+    setDemoSequenceEndReached(false);
+  };
+
+  const handleSelectDemoSequence = (sequence) => {
+    if (!isDemoMode || !sequence || Number(sequence.id) === Number(selectedDemoSequenceId)) {
+      return;
+    }
+    setSelectedDemoSequenceId(sequence.id);
+    void loadWordsForDemoSequence(sequence);
   };
 
   const handleSelectLevel = (levelKey) => {
@@ -873,6 +1225,7 @@ const VocabularyLearningActivity = ({
 
   const isAnswerReady =
     !finished &&
+    !(isDemoMode && demoSequenceEndReached) &&
     Boolean(currentWord) &&
     (currentStepType === "discovery_card" || Boolean(selectedChoice));
 
@@ -959,7 +1312,7 @@ const VocabularyLearningActivity = ({
         >
           Chargement des mots de vocabulaire...
         </div>
-      ) : upToDateInfo && sessionWords.length === 0 ? (
+      ) : !isDemoMode && upToDateInfo && sessionWords.length === 0 ? (
         <div
           id="vocabulary-learning-up-to-date"
           className="rounded-2xl border-2 border-emerald-300 bg-emerald-50/80 p-6 text-center space-y-4 shadow-xs"
@@ -985,7 +1338,7 @@ const VocabularyLearningActivity = ({
             </button>
           </div>
         </div>
-      ) : !finished && currentWord ? (
+      ) : !finished && (currentWord || isDemoMode) ? (
         <div
           id="vocabulary-learning-workspace"
           className="rounded-2xl border-2 border-indigo-100 bg-white p-4 sm:p-2 shadow-xs space-y-5"
@@ -993,22 +1346,30 @@ const VocabularyLearningActivity = ({
           {/* En-tête de la carte du mot */}
           <div
             id="vocabulary-learning-workspace-header"
-            className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-1 !mbe-0 !mb-0"
+            className={
+              isDemoMode && (demoSequences.length > 0 || hasLoadedDemoSequences)
+                ? "grid grid-cols-1 items-center gap-2 border-b border-slate-100 pb-2 sm:grid-cols-[1fr_auto_1fr] !mbe-0 !mb-0"
+                : "flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-1 !mbe-0 !mb-0"
+            }
             style={{ marginBlockEnd: 0 }}
           >
             <div className="flex flex-wrap items-center gap-2">
-              <span
-                id="vocabulary-word-counter"
-                className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-extrabold text-indigo-800 border border-indigo-200"
-              >
-                Mot {currentWordIndex + 1} / {sessionWords.length}
-              </span>
-              <VocabularyProgressBadge
-                id="vocabulary-current-word-badge"
-                variant="word"
-                stage={currentWord.stage}
-                consecutiveSuccesses={currentWord.consecutive_successes}
-              />
+              {currentWord && (
+                <>
+                  <span
+                    id="vocabulary-word-counter"
+                    className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-extrabold text-indigo-800 border border-indigo-200"
+                  >
+                    Mot {currentWordIndex + 1} / {sessionWords.length}
+                  </span>
+                  <VocabularyProgressBadge
+                    id="vocabulary-current-word-badge"
+                    variant="word"
+                    stage={currentWord.stage}
+                    consecutiveSuccesses={currentWord.consecutive_successes}
+                  />
+                </>
+              )}
               {/*<span className="text-xs font-bold uppercase tracking-wider text-slate-500">
                 {currentStepType === "discovery_card"
                   ? "Étape 1/3 • Découverte du mot"
@@ -1020,15 +1381,70 @@ const VocabularyLearningActivity = ({
               </span> */}
             </div>
 
-            {attemptCount === 1 && (
-              <span
-                id="vocabulary-second-chance-indicator"
-                className="rounded-full border border-amber-300 bg-amber-100 px-3 py-0.5 text-xs font-extrabold text-amber-900"
+            {isDemoMode && (demoSequences.length > 0 || hasLoadedDemoSequences) && (
+              <div
+                id="vocabulary-learning-demo-sequences"
+                role="group"
+                aria-label={`Séquences actives pour le niveau ${currentLevelRule.label}`}
+                className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2"
               >
-                🎯 2e chance (0,5 pt)
-              </span>
+                {demoSequences.length > 0 ? (
+                  <div
+                    id="vocabulary-learning-demo-sequences-list"
+                    className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2"
+                  >
+                    {demoSequences.map((seq) => {
+                      const isSelected = Number(seq.id) === Number(selectedDemoSequenceId);
+                      return (
+                        <button
+                          key={seq.id}
+                          id={`vocabulary-learning-sequence-${seq.id}`}
+                          type="button"
+                          aria-pressed={isSelected}
+                          onClick={() => handleSelectDemoSequence(seq)}
+                          className={`rounded-full px-3 py-1 text-xs font-semibold transition sm:text-sm ${
+                            isSelected
+                              ? "bg-sky-600 text-white shadow-sm"
+                              : "bg-slate-100 text-slate-800 hover:bg-slate-200"
+                          }`}
+                        >
+                          {getSafeDisplayText(seq.title, `Séquence ${seq.position || seq.id}`)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p
+                    id="vocabulary-learning-demo-sequences-empty"
+                    className="text-center text-xs font-medium text-slate-500"
+                  >
+                    Aucune séquence active pour le niveau {currentLevelRule.label} (mots par défaut affichés).
+                  </p>
+                )}
+              </div>
             )}
+
+            <div className="flex items-center justify-end">
+              {attemptCount === 1 && (
+                <span
+                  id="vocabulary-second-chance-indicator"
+                  className="rounded-full border border-amber-300 bg-amber-100 px-3 py-0.5 text-xs font-extrabold text-amber-900"
+                >
+                  {isDemoMode ? "🎯 2e chance" : "🎯 2e chance (0,5 pt)"}
+                </span>
+              )}
+            </div>
           </div>
+
+          {!currentWord ? (
+            <div
+              id="vocabulary-learning-empty-sequence"
+              className="flex min-h-40 items-center justify-center p-6 text-center text-sm font-semibold text-slate-600"
+            >
+              Cette séquence active ne contient aucun mot pour le moment.
+            </div>
+          ) : (
+            <>
 
           {/* ÉTAPE 0 (DÉCOUVERTE) : Carte d'exposition Mot + Image + Définition */}
           {currentStepType === "discovery_card" && (
@@ -1145,7 +1561,7 @@ const VocabularyLearningActivity = ({
                     key={`${choice}-${idx}`}
                     id={`vocabulary-choice-button-${idx}`}
                     type="button"
-                    disabled={isEliminated}
+                    disabled={isEliminated || (isDemoMode && demoSequenceEndReached)}
                     onClick={() => {
                       setHasInteracted(true);
                       setSelectedChoice(choice);
@@ -1163,6 +1579,8 @@ const VocabularyLearningActivity = ({
               })}
             </div>
           )}
+            </>
+          )}
         </div>
       ) : null}
 
@@ -1177,8 +1595,8 @@ const VocabularyLearningActivity = ({
         />
       )}
 
-      {/* 5. ActivitySummaryCard (affiché en fin de session) */}
-      {finished && (
+      {/* 5. ActivitySummaryCard (affiché en fin de session en mode Élève uniquement) */}
+      {!isDemoMode && finished && (
         <div id="vocabulary-learning-summary-wrapper" className="space-y-4">
           <ActivitySummaryCard
             id="vocabulary-learning-summary-card"
@@ -1243,31 +1661,82 @@ const VocabularyLearningActivity = ({
       <ActivityActionsBar
         id="vocabulary-learning-actions"
         className="mt-auto flex flex-wrap justify-center gap-3 pt-1"
-        actions={[
-          {
-            id: "vocabulary-learning-validate-button",
-            onClick: handleValidate,
-            disabled: finished || !isAnswerReady,
-            ariaLabel: "Valider",
-            title:
-              currentStepType === "discovery_card"
-                ? "Passer aux phrases"
-                : "Valider ma réponse",
-            icon: "✓",
-            srText: "Valider",
-            variant: "validate",
-          },
-          {
-            id: "vocabulary-learning-restart-button",
-            onClick: handleRestart,
-            disabled: isRestartDisabled,
-            ariaLabel: "Recommencer",
-            title: restartTitle,
-            icon: "↻",
-            srText: "Recommencer",
-            variant: allStudentsCompleted ? "warning" : "restart",
-          },
-        ]}
+        actions={
+          isDemoMode
+            ? [
+                {
+                  id: "vocabulary-learning-prev-word-button",
+                  onClick: handleDemoPreviousWord,
+                  disabled: loading || currentWordIndex <= 0,
+                  ariaLabel: "Mot précédent",
+                  title: "Mot précédent",
+                  icon: "←",
+                  srText: "Mot précédent",
+                  variant: "navigation",
+                },
+                {
+                  id: "vocabulary-learning-validate-button",
+                  onClick: handleValidate,
+                  disabled: loading || !isAnswerReady || demoSequenceEndReached,
+                  ariaLabel: "Valider",
+                  title:
+                    currentStepType === "discovery_card"
+                      ? "Passer aux phrases"
+                      : "Valider ma réponse",
+                  icon: "✓",
+                  srText: "Valider",
+                  variant: "validate",
+                },
+                {
+                  id: "vocabulary-learning-next-word-button",
+                  onClick: handleDemoNextWord,
+                  disabled:
+                    loading ||
+                    sessionWords.length === 0 ||
+                    currentWordIndex >= sessionWords.length - 1,
+                  ariaLabel: "Mot suivant",
+                  title: "Mot suivant",
+                  icon: "→",
+                  srText: "Mot suivant",
+                  variant: "navigation",
+                },
+                {
+                  id: "vocabulary-learning-restart-button",
+                  onClick: handleRestart,
+                  disabled: isRestartDisabled,
+                  ariaLabel: "Recommencer",
+                  title: restartTitle,
+                  icon: "↻",
+                  srText: "Recommencer",
+                  variant: "restart",
+                },
+              ]
+            : [
+                {
+                  id: "vocabulary-learning-validate-button",
+                  onClick: handleValidate,
+                  disabled: finished || !isAnswerReady,
+                  ariaLabel: "Valider",
+                  title:
+                    currentStepType === "discovery_card"
+                      ? "Passer aux phrases"
+                      : "Valider ma réponse",
+                  icon: "✓",
+                  srText: "Valider",
+                  variant: "validate",
+                },
+                {
+                  id: "vocabulary-learning-restart-button",
+                  onClick: handleRestart,
+                  disabled: isRestartDisabled,
+                  ariaLabel: "Recommencer",
+                  title: restartTitle,
+                  icon: "↻",
+                  srText: "Recommencer",
+                  variant: allStudentsCompleted ? "warning" : "restart",
+                },
+              ]
+        }
       />
     </section>
   );

@@ -5,6 +5,7 @@ const VARIANT_CLASSNAME = {
   restart: "bg-slate-700 hover:bg-slate-800",
   warning: "bg-amber-500 hover:bg-amber-600",
   success: "bg-emerald-600 hover:bg-emerald-700",
+  navigation: "bg-indigo-600 hover:bg-indigo-700",
 };
 
 const ActivityIconButton = ({

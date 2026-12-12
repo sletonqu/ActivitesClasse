@@ -1440,6 +1440,9 @@ Activité interactive de grammaire permettant d'identifier le ou les verbes conj
   - **3 étapes de rappel actif** : 1 QCM de définition illustrée (sans afficher le mot) + 2 phrases à trous.
   - **Répétition espacée infinie en jours d'école (lundi-vendredi)** : paliers `[1, 3, 7, 14, 30, 60]`. Après 3 révisions parfaites consécutives (`3/3`), le mot obtient le badge **Maîtrisé `👑`** tout en restant révisé périodiquement.
 - **Feedback immédiat et 2e chance** : 1er essai juste = `1 pt` (vert) ; 1er essai faux = opción barrée + 2e chance ; 2e essai juste = `0,5 pt` (orange) ; 2e échec = `0 pt` et affichage de la bonne réponse.
+- **Mode Démo (`student = null`)** :
+  - Un bloc dédié (`#vocabulary-learning-demo-sequences`) apparaît centré dans l'en-tête `#vocabulary-learning-workspace-header` et liste de gauche à droite, dans leur ordre de tri, toutes les séquences **actives** du niveau sélectionné (première séquence sélectionnée par défaut).
+  - Le parcours d'apprentissage adaptatif (révisions SRS, notation et écran récapitulatif final) est désactivé : l'enseignant visualise uniquement la **phase découverte complète** (carte de découverte + les 2 phrases à trous QCM) sur **tous les mots** de la séquence choisie dans leur ordre de position, avec navigation libre **Précédent / Suivant** (`←` / `→`) et retour au premier mot via **Recommencer** (`↻`).
 - **Outils Enseignant / Admin (`VocabularyCreatorPanel`)** :
   - Génération IA des définitions, des 2 phrases complètes (intégrées dans `generated_sentences` avec `type = 'vocabulaire'`), des 2 intrus et des illustrations (ou import externe Drag & Drop / Parcourir dans le dossier dédié `/app/data/vocabulary-images/`).
   - **Vue Évaluation sur cahier (`VocabularyEvaluationView`)** : affiche tous les mots de la séquence en en-tête et tire aléatoirement `6` phrases à trous (configurable) à recopier dans le cahier (sans calcul de score).
