@@ -242,4 +242,133 @@ describe("WorkshopManagementPanel", () => {
     expect(html).toContain("Zoé Bernard");
     expect(html).not.toContain("Bob Martin");
   });
+
+  it("affiche le sous-bloc parc de tablettes, le sélecteur par élève et les boutons d'envoi direct selon le provider", () => {
+    const dummyTablets = [
+      { id: "974", name: "DD-01", type: "TABLET", power: "ON", isOnline: true, os: "ANDROID" },
+      { id: "964", name: "DD-02", type: "TABLET", power: "UNREACHABLE", isOnline: false, os: "ANDROID" },
+    ];
+    const dummyAssignments = {
+      "1": { deviceId: "974", deviceName: "DD-01" },
+    };
+
+    const html = renderToStaticMarkup(
+      <WorkshopManagementPanel
+        selectedClass={dummyClass}
+        selectedGroup={{ id: "ALL", name: "Tous les groupes" }}
+        selectedActivity={dummyActivities[0]}
+        groupStudents={dummyStudents}
+        students={dummyStudents}
+        groups={dummyGroups}
+        activities={dummyActivities}
+        selectedGroupId="ALL"
+        selectedActivityId="100"
+        onSelectGroupId={() => {}}
+        onSelectActivityId={() => {}}
+        defaultNetworkMode="local"
+        initialResults={[]}
+        initialTablets={dummyTablets}
+        initialTabletAssignments={dummyAssignments}
+        initialTabletsProviderLabel="NEOS"
+      />
+    );
+
+    // Sous-bloc parc de tablettes
+    expect(html).toContain('id="workshop-tablets-panel"');
+    expect(html).toContain("Parc de tablettes (NEOS)");
+    expect(html).toContain('id="workshop-tablet-card-974"');
+    expect(html).toContain('id="workshop-tablet-card-964"');
+    expect(html).toContain("DD-01");
+    expect(html).toContain("DD-02");
+    expect(html).toContain('id="workshop-tablets-power-wakeup"');
+    expect(html).toContain('id="workshop-tablets-power-reboot"');
+    expect(html).toContain('id="workshop-tablets-power-shutdown"');
+    expect(html).toContain('id="workshop-tablets-screen-lock"');
+    expect(html).toContain('id="workshop-tablets-custom-url-input"');
+    expect(html).toContain('id="workshop-tablets-secured-checkbox"');
+
+    // Sélecteur tablette et bouton d'envoi par élève dans workshop-management-links-list
+    expect(html).toContain('id="workshop-management-links-list"');
+    expect(html).toContain('id="workshop-management-tablet-select-1"');
+    expect(html).toContain('id="workshop-management-tablet-select-2"');
+    expect(html).toContain('id="workshop-management-push-tablet-1"');
+    expect(html).toContain('id="workshop-management-push-tablet-2"');
+
+    // Bouton d'envoi groupé vers les tablettes attribuées
+    expect(html).toContain('id="workshop-management-push-all-tablets-button"');
+    expect(html).toContain("Pousser aux tablettes (1)");
+  });
+
+  it("adapte dynamiquement les contrôles du parc tablettes aux capacités déclarées par l'opérateur", () => {
+    const localTablets = [
+      { id: "tab-uuid-01", name: "Tab-01", type: "TABLET", power: "ON", isOnline: true },
+    ];
+    const localCapabilities = {
+      power: [],
+      screen: [],
+      websites: { enabled: true, restrictedMode: false, maxUrls: 1 },
+    };
+
+    const html = renderToStaticMarkup(
+      <WorkshopManagementPanel
+        selectedClass={dummyClass}
+        selectedGroup={{ id: "ALL", name: "Tous les groupes" }}
+        selectedActivity={dummyActivities[0]}
+        groupStudents={dummyStudents}
+        students={dummyStudents}
+        groups={dummyGroups}
+        activities={dummyActivities}
+        selectedGroupId="ALL"
+        selectedActivityId="100"
+        onSelectGroupId={() => {}}
+        onSelectActivityId={() => {}}
+        defaultNetworkMode="local"
+        initialResults={[]}
+        initialTablets={localTablets}
+        initialTabletAssignments={{ "1": { deviceId: "tab-uuid-01", deviceName: "Tab-01" } }}
+        initialTabletsProviderLabel="Mode local"
+        initialTabletsCapabilities={localCapabilities}
+      />
+    );
+
+    expect(html).toContain("Parc de tablettes (Mode local)");
+    expect(html).toContain('id="workshop-tablet-card-tab-uuid-01"');
+    expect(html).not.toContain('id="workshop-tablets-power-bar"');
+    expect(html).not.toContain('id="workshop-tablets-secured-checkbox"');
+    expect(html).toContain('id="workshop-tablets-websites-bar"');
+    expect(html).toContain('id="workshop-management-push-tablet-1"');
+  });
+
+  it("masque totalement le bloc tablettes et tous les contrôles NEOS lorsque NEOS n'est pas configuré", () => {
+    const html = renderToStaticMarkup(
+      <WorkshopManagementPanel
+        selectedClass={dummyClass}
+        selectedGroup={{ id: "ALL", name: "Tous les groupes" }}
+        selectedActivity={dummyActivities[0]}
+        groupStudents={dummyStudents}
+        students={dummyStudents}
+        groups={dummyGroups}
+        activities={dummyActivities}
+        selectedGroupId="ALL"
+        selectedActivityId="100"
+        onSelectGroupId={() => {}}
+        onSelectActivityId={() => {}}
+        defaultNetworkMode="local"
+        initialResults={[]}
+        initialTabletsConfigured={false}
+        initialTabletAssignments={{ "1": { deviceId: 974, deviceName: "DD-01" } }}
+      />
+    );
+
+    expect(html).not.toContain('id="workshop-tablets-panel"');
+    expect(html).not.toContain('id="workshop-management-push-all-tablets-button"');
+    expect(html).not.toContain('id="workshop-management-tablet-select-1"');
+    expect(html).not.toContain('id="workshop-management-tablet-select-2"');
+    expect(html).not.toContain('id="workshop-management-push-tablet-1"');
+    expect(html).not.toContain('id="workshop-management-push-tablet-2"');
+
+    // Les boutons standards Copier / Ouvrir l'URL restent bien présents
+    expect(html).toContain('id="workshop-management-copy-1"');
+    expect(html).toContain('id="workshop-management-open-1"');
+  });
 });

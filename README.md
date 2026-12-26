@@ -138,6 +138,14 @@ docker compose --profile ngrok up -d --build
 
 > Le domaine de `VITE_NGROK_PUBLIC_URL` est automatiquement ajouté aux hôtes autorisés par le serveur Vite.
 
+### Pilotage du parc de tablettes depuis l'Atelier (architecture Provider extensible)
+
+Le panneau **Atelier** intègre un sous-bloc **Parc de tablettes** piloté par une architecture d'adaptateurs (`backend/services/tablets/providers/`), actuellement implémentée pour **NEOS (Novatice)** et prête pour tout futur opérateur ou mode local indépendant :
+- Sélection via `TABLET_PROVIDER` dans `.env` (`auto` par défaut, `neos`, ou `none` pour désactiver totalement la fonctionnalité).
+- Pour NEOS : renseigner `NEOS_ID` et `NEOS_PASSWORD` (et optionnellement `NEOS_BASE_URL`, par défaut `https://scratch.novatice.fr`) dans `.env` puis redémarrer Docker. Lorsque aucun opérateur n'est configuré, l'interface tablettes est totalement masquée.
+- Les contrôles affichés (Alimentation, Écran, Sites web, Navigation restreinte) s'adaptent automatiquement aux capacités (`capabilities`) déclarées par l'opérateur actif.
+- Attribuer une tablette à chaque élève dans la liste de l'atelier (mémorisé en base SQLite par classe et par opérateur) puis pousser en un clic le lien Focus de l'activité directement vers le navigateur de sa tablette (individuellement ou pour tout le groupe).
+
 ### Arrêter l'application
 
 ```bash

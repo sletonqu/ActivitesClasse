@@ -34,6 +34,7 @@ app.use('/api/vocabulary', require('./routes/vocabulary'));
 app.use('/api/ai', require('./routes/ai'));
 app.use('/api/results', require('./routes/results'));
 app.use('/api/focus', require('./routes/focus'));
+app.use('/api/tablets', require('./routes/tablets'));
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/import', require('./routes/import'));
 app.use('/api/export', require('./routes/export'));

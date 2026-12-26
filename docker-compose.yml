@@ -23,6 +23,11 @@ services:
       - AI_LOCAL_TOKEN_CORRECTION=false
       - FOCUS_TOKEN_SECRET=${FOCUS_TOKEN_SECRET:-}
       - VITE_NGROK_PUBLIC_URL=${VITE_NGROK_PUBLIC_URL:-}
+      # Gestion du parc de tablettes (opérateur configurable : auto | neos | none) :
+      - TABLET_PROVIDER=${TABLET_PROVIDER:-auto}
+      - NEOS_BASE_URL=${NEOS_BASE_URL:-https://scratch.novatice.fr}
+      - NEOS_ID=${NEOS_ID:-}
+      - NEOS_PASSWORD=${NEOS_PASSWORD:-}
       # Optional for host-side automation from the admin panel:
       # - HOST_UPDATER_URL=http://host.docker.internal:8765/update
       # - UPDATER_TOKEN=your_secure_token

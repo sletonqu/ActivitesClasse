@@ -57,6 +57,11 @@ router.delete('/:id', (req, res) => {
 
       db.serialize(() => {
         db.run(
+          'DELETE FROM student_tablets WHERE student_id IN (SELECT id FROM students WHERE class_id = ?)',
+          [classId],
+          () => {}
+        );
+        db.run(
           'DELETE FROM results WHERE student_id IN (SELECT id FROM students WHERE class_id = ?)',
           [classId],
           () => {}

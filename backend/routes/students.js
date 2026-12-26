@@ -159,6 +159,7 @@ router.delete('/:id', (req, res) => {
       deleteScreenshotsForRows(rows);
     }
     db.serialize(() => {
+      db.run('DELETE FROM student_tablets WHERE student_id = ?', [req.params.id], () => {});
       db.run('DELETE FROM vocabulary_progress WHERE student_id = ?', [req.params.id], () => {});
       db.run('DELETE FROM results WHERE student_id = ?', [req.params.id], () => {});
       db.run('DELETE FROM students WHERE id = ?', [req.params.id], function onDelete(err) {

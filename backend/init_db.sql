@@ -156,3 +156,15 @@ ON results(student_id);
 
 CREATE INDEX IF NOT EXISTS idx_results_activity_id
 ON results(activity_id);
+
+CREATE TABLE IF NOT EXISTS student_tablets (
+  student_id INTEGER PRIMARY KEY,
+  device_id TEXT NOT NULL,
+  device_name TEXT DEFAULT '',
+  provider TEXT NOT NULL DEFAULT 'neos',
+  updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_student_tablets_device_id
+ON student_tablets(provider, device_id);

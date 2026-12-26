@@ -221,6 +221,7 @@ const TeacherView = () => {
                 students={students}
                 groups={groups}
                 activities={activities}
+                confirmAction={confirmAction}
               />
             </div>
           </CollapsibleSection>

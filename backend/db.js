@@ -54,6 +54,7 @@ function initializeTables() {
     ensureActivitiesSchema();
     ensureGeneratedSentencesSchema();
     ensureVocabularySchema();
+    ensureStudentTabletsSchema();
   });
 }
 
@@ -290,6 +291,48 @@ function ensureVocabularySchema() {
   });
 }
 
+function ensureStudentTabletsSchema() {
+  db.serialize(() => {
+    db.run(`
+      CREATE TABLE IF NOT EXISTS student_tablets (
+        student_id INTEGER PRIMARY KEY,
+        device_id TEXT NOT NULL,
+        device_name TEXT DEFAULT '',
+        provider TEXT NOT NULL DEFAULT 'neos',
+        updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE
+      )
+    `);
+
+    db.all('PRAGMA table_info(student_tablets)', [], (err, columns) => {
+      if (err) {
+        console.error('Erreur lors de la vérification du schéma student_tablets:', err.message);
+        return;
+      }
+
+      const hasProvider =
+        Array.isArray(columns) && columns.some((column) => column.name === 'provider');
+      if (!hasProvider) {
+        db.run(
+          "ALTER TABLE student_tablets ADD COLUMN provider TEXT NOT NULL DEFAULT 'neos'",
+          (alterErr) => {
+            if (alterErr && !String(alterErr.message).toLowerCase().includes('duplicate column')) {
+              console.error(
+                'Erreur lors de la migration provider sur student_tablets:',
+                alterErr.message
+              );
+            }
+          }
+        );
+      }
+
+      db.run(
+        'CREATE INDEX IF NOT EXISTS idx_student_tablets_provider_device ON student_tablets(provider, device_id)'
+      );
+    });
+  });
+}
+
 function ensureActivitiesSchema() {
   db.serialize(() => {
     db.all('PRAGMA table_info(activities)', [], (err, columns) => {
@@ -430,6 +473,7 @@ function createTables() {
     ensureActivitiesSchema();
     ensureGeneratedSentencesSchema();
     ensureVocabularySchema();
+    ensureStudentTabletsSchema();
   });
 }
 
