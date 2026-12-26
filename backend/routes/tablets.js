@@ -214,6 +214,48 @@ function createTabletsRouter(providerOrResolver = getDefaultTabletProvider) {
     }
   });
 
+  // Aperçu d'écran en direct d'une tablette (proxy binaire image authentifié)
+  router.get('/:deviceId/screenshot', async (req, res) => {
+    const deviceId = String(req.params.deviceId || '').trim();
+    if (!deviceId) {
+      return res.status(400).json({ error: 'Identifiant tablette invalide.' });
+    }
+
+    const provider = resolveProvider();
+    if (!provider.isConfigured()) {
+      return res.status(503).json({
+        error: 'Gestion du parc de tablettes non configurée sur ce serveur.',
+        code: 'TABLETS_NOT_CONFIGURED',
+      });
+    }
+
+    const capabilities = getProviderCapabilities(provider);
+    if (!capabilities.screenshots?.enabled || typeof provider.getDeviceScreenshot !== 'function') {
+      return res.status(501).json({
+        error: "L'aperçu d'écran n'est pas pris en charge par l'opérateur configuré.",
+        code: 'CAPABILITY_NOT_SUPPORTED',
+      });
+    }
+
+    const parsedSize = Number(req.query.size);
+    const size = Number.isFinite(parsedSize)
+      ? Math.min(1600, Math.max(60, Math.round(parsedSize)))
+      : 240;
+
+    try {
+      const result = await provider.getDeviceScreenshot(deviceId, { size });
+      res.setHeader('Content-Type', result.contentType || 'image/jpeg');
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      return res.status(200).send(result.buffer);
+    } catch (error) {
+      return handleProviderError(
+        res,
+        error,
+        "Impossible de récupérer l'aperçu d'écran de la tablette."
+      );
+    }
+  });
+
   // Récupérer les associations élève <-> tablette (filtrées par opérateur actif et optionnellement par classId)
   router.get('/assignments', (req, res) => {
     const provider = resolveProvider();

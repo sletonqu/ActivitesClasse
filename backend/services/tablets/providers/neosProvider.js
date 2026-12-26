@@ -19,6 +19,10 @@ const NEOS_CAPABILITIES = Object.freeze({
     restrictedMode: true,
     maxUrls: 10,
   },
+  screenshots: {
+    enabled: true,
+    defaultPeriodMs: 10000,
+  },
 });
 
 function normalizeBaseUrl(rawUrl) {
@@ -156,6 +160,7 @@ function normalizeNeosDevice(device) {
     ipAddresses: Array.isArray(device?.ipAddresses) ? device.ipAddresses : [],
     battery: device?.battery || null,
     screenLocked: Boolean(device?.screenLocked),
+    screenshotSupport: primaryOs?.screenshotSupport !== false,
     parentGroupId: device?.parent?.id !== undefined && device?.parent?.id !== null ? String(device.parent.id) : null,
     path: device?.path || '',
   };
@@ -560,6 +565,70 @@ function createNeosProvider(options = {}) {
     return { ok: true, target: targets.map(String), action, response: body };
   }
 
+  async function getDeviceScreenshot(deviceId, { size = 240 } = {}) {
+    const [numericId] = parseNeosNumericIds([deviceId]);
+    const numericSize = Number(size);
+    const clampedSize = Number.isFinite(numericSize)
+      ? Math.min(1600, Math.max(60, Math.round(numericSize)))
+      : 240;
+
+    const query = new URLSearchParams({
+      device: String(numericId),
+      size: String(clampedSize),
+      r: String(Date.now()),
+    }).toString();
+
+    const response = await authenticatedRequest(
+      `/neos-devices/service/oversight/screenshot?${query}`,
+      {
+        method: 'GET',
+        headers: {
+          Accept: 'image/*,*/*;q=0.8',
+        },
+      }
+    );
+
+    if (!response.ok) {
+      const body = await parseResponseBody(response);
+      throw new TabletProviderError(
+        formatNeosFailurePayload(
+          body,
+          `Impossible de récupérer l'aperçu écran de la tablette (HTTP ${response.status}).`
+        ),
+        {
+          status: response.status === 404 ? 404 : 502,
+          code: 'NEOS_SCREENSHOT_UNAVAILABLE',
+          details: body,
+        }
+      );
+    }
+
+    const contentType = String(response.headers?.get?.('content-type') || '').toLowerCase();
+    if (!contentType.startsWith('image/')) {
+      throw new TabletProviderError(
+        "Aperçu d'écran indisponible pour cette tablette (réponse non image).",
+        {
+          status: 502,
+          code: 'NEOS_SCREENSHOT_INVALID_CONTENT',
+        }
+      );
+    }
+
+    const arrayBuffer = await response.arrayBuffer();
+    const buffer = Buffer.from(arrayBuffer);
+    if (buffer.length === 0) {
+      throw new TabletProviderError("Aperçu d'écran vide renvoyé par NEOS.", {
+        status: 502,
+        code: 'NEOS_SCREENSHOT_EMPTY',
+      });
+    }
+
+    return {
+      buffer,
+      contentType,
+    };
+  }
+
   function resetSession() {
     cookieJar.clear();
     isAuthenticated = false;
@@ -578,6 +647,7 @@ function createNeosProvider(options = {}) {
     sendPowerCommand,
     pushWebsites,
     sendScreenLock,
+    getDeviceScreenshot,
   };
 }
 

@@ -335,8 +335,45 @@ describe("WorkshopManagementPanel", () => {
     expect(html).toContain('id="workshop-tablet-card-tab-uuid-01"');
     expect(html).not.toContain('id="workshop-tablets-power-bar"');
     expect(html).not.toContain('id="workshop-tablets-secured-checkbox"');
+    expect(html).not.toContain('id="workshop-tablets-screenshots-toggle"');
     expect(html).toContain('id="workshop-tablets-websites-bar"');
     expect(html).toContain('id="workshop-management-push-tablet-1"');
+  });
+
+  it("affiche le bouton Aperçu écrans et les miniatures des tablettes allumées lorsque activé", () => {
+    const dummyTablets = [
+      { id: "974", name: "DD-01", type: "TABLET", power: "ON", isOnline: true, os: "ANDROID" },
+      { id: "964", name: "DD-02", type: "TABLET", power: "UNREACHABLE", isOnline: false, os: "ANDROID" },
+    ];
+
+    const html = renderToStaticMarkup(
+      <WorkshopManagementPanel
+        selectedClass={dummyClass}
+        selectedGroup={{ id: "ALL", name: "Tous les groupes" }}
+        selectedActivity={dummyActivities[0]}
+        groupStudents={dummyStudents}
+        students={dummyStudents}
+        groups={dummyGroups}
+        activities={dummyActivities}
+        selectedGroupId="ALL"
+        selectedActivityId="100"
+        onSelectGroupId={() => {}}
+        onSelectActivityId={() => {}}
+        defaultNetworkMode="local"
+        initialResults={[]}
+        initialTablets={dummyTablets}
+        initialTabletsProviderLabel="NEOS"
+        initialShowTabletScreenshots
+      />
+    );
+
+    expect(html).toContain('id="workshop-tablets-screenshots-toggle"');
+    expect(html).toContain('id="workshop-tablet-screen-974"');
+    expect(html).toContain('id="workshop-tablet-zoom-974"');
+    expect(html).toContain('/tablets/974/screenshot?size=240');
+    expect(html).toContain('id="workshop-tablet-screen-964"');
+    expect(html).not.toContain('id="workshop-tablet-zoom-964"');
+    expect(html).toContain("Hors ligne");
   });
 
   it("masque totalement le bloc tablettes et tous les contrôles NEOS lorsque NEOS n'est pas configuré", () => {

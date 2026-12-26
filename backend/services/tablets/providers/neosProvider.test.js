@@ -45,6 +45,13 @@ function makeMockResponse(status, body = '', headers = {}) {
     },
     json: async () => (typeof body === 'string' ? JSON.parse(body) : body),
     text: async () => (typeof body === 'string' ? body : JSON.stringify(body)),
+    arrayBuffer: async () => {
+      if (Buffer.isBuffer(body)) {
+        return body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength);
+      }
+      const buf = Buffer.from(typeof body === 'string' ? body : JSON.stringify(body));
+      return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+    },
   };
 }
 
@@ -302,5 +309,43 @@ describe('neosProvider', () => {
     assert.equal(dev.isOnline, true);
     assert.equal(dev.os, 'ANDROID');
     assert.equal(dev.osVersion, '14');
+    assert.equal(dev.screenshotSupport, true);
+  });
+
+  it('récupère un aperçu binaire image via getDeviceScreenshot et borne size', async () => {
+    const rsa = createTestRsaPair();
+    const fakeJpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+    let requestedUrl = '';
+
+    const mockFetch = async (url) => {
+      if (url.endsWith('/neos/')) return makeMockResponse(200, '');
+      if (url.endsWith('/neos/service/login-security-key')) {
+        return makeMockResponse(200, { m: rsa.m, e: rsa.e, id: rsa.id });
+      }
+      if (url.endsWith('/neos/j_security_check')) {
+        return makeMockResponse(303, '', {
+          location: '/neos/',
+          'set-cookie': ['JSESSIONIDSSO=sso; Path=/'],
+        });
+      }
+      if (url.includes('/neos-devices/service/oversight/screenshot?')) {
+        requestedUrl = url;
+        return makeMockResponse(200, fakeJpeg, { 'content-type': 'image/jpeg' });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    };
+
+    const provider = createNeosProvider({
+      baseUrl: 'https://neos.local',
+      username: 'DD-test',
+      password: 'secret',
+      fetchFn: mockFetch,
+    });
+
+    const result = await provider.getDeviceScreenshot('974', { size: 5000 });
+    assert.equal(result.contentType, 'image/jpeg');
+    assert.deepEqual(result.buffer, fakeJpeg);
+    assert.ok(requestedUrl.includes('device=974'));
+    assert.ok(requestedUrl.includes('size=1600'));
   });
 });

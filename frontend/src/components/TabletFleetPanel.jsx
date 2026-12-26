@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import {
+  EyeIcon,
   LockIcon,
   PowerIcon,
   RefreshIcon,
@@ -7,6 +9,7 @@ import {
   TabletIcon,
   UnlockIcon,
 } from "./ActionIcons";
+import { API_URL } from "../config/api";
 
 export const DEFAULT_TABLET_CAPABILITIES = {
   power: ["wakeup", "reboot", "shutdown"],
@@ -16,7 +19,15 @@ export const DEFAULT_TABLET_CAPABILITIES = {
     restrictedMode: true,
     maxUrls: 10,
   },
+  screenshots: {
+    enabled: true,
+    defaultPeriodMs: 10000,
+  },
 };
+
+function buildTabletScreenshotUrl(deviceId, size, tick) {
+  return `${API_URL}/tablets/${encodeURIComponent(String(deviceId))}/screenshot?size=${size}&t=${tick}`;
+}
 
 function formatLastContact(isoDate) {
   if (!isoDate) return "";
@@ -73,10 +84,16 @@ const TabletFleetPanel = ({
   actionBusy = false,
   confirmAction = undefined,
   defaultExpanded = true,
+  defaultShowScreenshots = false,
 }) => {
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
   const [selectedDeviceIds, setSelectedDeviceIds] = useState([]);
   const [customUrl, setCustomUrl] = useState("");
+  const [showScreenshots, setShowScreenshots] = useState(defaultShowScreenshots);
+  const [screenshotTick, setScreenshotTick] = useState(1);
+  const [screenshotErrors, setScreenshotErrors] = useState({});
+  const [zoomedDeviceId, setZoomedDeviceId] = useState(null);
+  const [zoomedError, setZoomedError] = useState(false);
 
   const effectiveCapabilities = capabilities || DEFAULT_TABLET_CAPABILITIES;
   const powerActions = Array.isArray(effectiveCapabilities.power)
@@ -87,12 +104,18 @@ const TabletFleetPanel = ({
     : [];
   const websitesEnabled = Boolean(effectiveCapabilities.websites?.enabled);
   const restrictedModeSupported = Boolean(effectiveCapabilities.websites?.restrictedMode);
+  const screenshotsEnabled = Boolean(effectiveCapabilities.screenshots?.enabled);
+  const screenshotPeriodMs =
+    Number(effectiveCapabilities.screenshots?.defaultPeriodMs) > 0
+      ? Number(effectiveCapabilities.screenshots.defaultPeriodMs)
+      : 10000;
   const hasPowerControls = powerActions.length > 0;
   const hasScreenControls = screenActions.length > 0;
 
   useEffect(() => {
     const validIds = new Set(devices.map((d) => String(d.id)));
     setSelectedDeviceIds((prev) => prev.filter((id) => validIds.has(String(id))));
+    setZoomedDeviceId((prev) => (prev && validIds.has(String(prev)) ? prev : null));
   }, [devices]);
 
   const studentByDeviceId = useMemo(() => {
@@ -113,6 +136,64 @@ const TabletFleetPanel = ({
     () => devices.filter((d) => d.isOnline || d.power === "ON"),
     [devices]
   );
+
+  // Rafraîchissement périodique des aperçus d'écrans (uniquement si actif, visible et tablettes en ligne)
+  useEffect(() => {
+    const needsPolling =
+      screenshotsEnabled &&
+      ((isExpanded && showScreenshots && onlineDevices.length > 0) || Boolean(zoomedDeviceId));
+
+    if (!needsPolling) {
+      return undefined;
+    }
+
+    const intervalId = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
+      }
+      setScreenshotErrors({});
+      setZoomedError(false);
+      setScreenshotTick((prev) => prev + 1);
+    }, screenshotPeriodMs);
+
+    return () => clearInterval(intervalId);
+  }, [screenshotsEnabled, isExpanded, showScreenshots, onlineDevices.length, zoomedDeviceId, screenshotPeriodMs]);
+
+  // Fermeture de la modale de zoom via la touche Échap
+  useEffect(() => {
+    if (!zoomedDeviceId || typeof window === "undefined") {
+      return undefined;
+    }
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setZoomedDeviceId(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [zoomedDeviceId]);
+
+  const zoomedDevice = useMemo(
+    () => (zoomedDeviceId ? devices.find((d) => String(d.id) === String(zoomedDeviceId)) || null : null),
+    [devices, zoomedDeviceId]
+  );
+
+  const handleToggleScreenshots = () => {
+    setShowScreenshots((prev) => {
+      const next = !prev;
+      if (next) {
+        setScreenshotErrors({});
+        setScreenshotTick((tick) => tick + 1);
+      }
+      return next;
+    });
+  };
+
+  const handleRefreshScreenshotsNow = () => {
+    setScreenshotErrors({});
+    setZoomedError(false);
+    setScreenshotTick((tick) => tick + 1);
+  };
 
   const assignedCount = useMemo(
     () => Object.values(assignmentsByStudentId || {}).filter((a) => Boolean(a?.deviceId)).length,
@@ -285,6 +366,27 @@ const TabletFleetPanel = ({
               MAJ {lastFetchedLabel}
             </span>
           )}
+          {screenshotsEnabled && devices.length > 0 && (
+            <button
+              id="workshop-tablets-screenshots-toggle"
+              type="button"
+              aria-pressed={showScreenshots}
+              onClick={handleToggleScreenshots}
+              className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 font-semibold transition-colors ${
+                showScreenshots
+                  ? "border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+              title={
+                showScreenshots
+                  ? "Masquer les aperçus d'écrans en direct"
+                  : "Afficher l'aperçu des écrans des tablettes allumées (actualisation toutes les 10 s)"
+              }
+            >
+              <EyeIcon className="h-3.5 w-3.5" />
+              Aperçu écrans
+            </button>
+          )}
           <button
             id="workshop-tablets-refresh-button"
             type="button"
@@ -399,12 +501,23 @@ const TabletFleetPanel = ({
               {/* Grille des tablettes */}
               <div
                 id="workshop-tablets-grid"
-                className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6"
+                className={
+                  showScreenshots && screenshotsEnabled
+                    ? "grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4"
+                    : "grid grid-cols-2 gap-1.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6"
+                }
               >
                 {devices.map((device) => {
                   const deviceKey = String(device.id);
                   const isSelected = selectedSet.has(deviceKey);
                   const powerInfo = getPowerBadge(device);
+                  const isDeviceOnline = Boolean(device.isOnline || device.power === "ON");
+                  const canShowScreen =
+                    showScreenshots &&
+                    screenshotsEnabled &&
+                    isDeviceOnline &&
+                    device.screenshotSupport !== false;
+                  const hasScreenError = Boolean(screenshotErrors[deviceKey]);
                   const assignedStudent = studentByDeviceId.get(deviceKey);
                   const lastContact = formatLastContact(device.lastServerContact);
                   const tooltipParts = [
@@ -419,15 +532,25 @@ const TabletFleetPanel = ({
                     lastContact ? `Dernier contact : ${lastContact}` : null,
                   ].filter(Boolean);
 
+                  const handleCardKeyDown = (event) => {
+                    if (event.target !== event.currentTarget) return;
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      toggleSelectDevice(deviceKey);
+                    }
+                  };
+
                   return (
-                    <button
+                    <div
                       key={deviceKey}
                       id={`workshop-tablet-card-${deviceKey}`}
-                      type="button"
+                      role="button"
+                      tabIndex={0}
                       aria-pressed={isSelected}
                       onClick={() => toggleSelectDevice(deviceKey)}
+                      onKeyDown={handleCardKeyDown}
                       title={tooltipParts.join(" · ")}
-                      className={`flex flex-col items-start gap-1 rounded-lg border px-2 py-1.5 text-left transition-all ${
+                      className={`flex cursor-pointer flex-col items-start gap-1 rounded-lg border px-2 py-1.5 text-left transition-all focus:outline-hidden focus:ring-2 focus:ring-sky-400 ${
                         isSelected
                           ? "border-sky-500 bg-sky-50/90 ring-2 ring-sky-200"
                           : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"
@@ -442,6 +565,50 @@ const TabletFleetPanel = ({
                           title={powerInfo.label}
                         />
                       </div>
+
+                      {showScreenshots && screenshotsEnabled && (
+                        <div
+                          id={`workshop-tablet-screen-${deviceKey}`}
+                          className="relative mt-0.5 flex aspect-16/10 w-full items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-slate-900/5"
+                        >
+                          {canShowScreen ? (
+                            hasScreenError ? (
+                              <span className="px-2 text-center text-[10px] font-medium text-slate-500">
+                                Aperçu indisponible
+                              </span>
+                            ) : (
+                              <button
+                                id={`workshop-tablet-zoom-${deviceKey}`}
+                                type="button"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  setZoomedError(false);
+                                  setZoomedDeviceId(deviceKey);
+                                }}
+                                title={`Agrandir l'écran de ${device.name}`}
+                                className="group relative flex h-full w-full items-center justify-center bg-slate-950/90 focus:outline-hidden"
+                              >
+                                <img
+                                  src={buildTabletScreenshotUrl(deviceKey, 240, screenshotTick)}
+                                  alt={`Écran de la tablette ${device.name}`}
+                                  loading="lazy"
+                                  onError={() =>
+                                    setScreenshotErrors((prev) => ({ ...prev, [deviceKey]: true }))
+                                  }
+                                  className="h-full w-full object-contain transition-transform duration-200 group-hover:scale-[1.02]"
+                                />
+                                <span className="pointer-events-none absolute right-1 bottom-1 rounded bg-slate-900/75 px-1.5 py-0.5 text-[9px] font-semibold text-white opacity-0 transition-opacity group-hover:opacity-100">
+                                  Agrandir
+                                </span>
+                              </button>
+                            )
+                          ) : (
+                            <span className="px-2 text-center text-[10px] font-medium text-slate-400">
+                              {isDeviceOnline ? "Capture non supportée" : "Hors ligne"}
+                            </span>
+                          )}
+                        </div>
+                      )}
 
                       <div className="flex w-full flex-wrap items-center justify-between gap-1">
                         <span
@@ -461,7 +628,7 @@ const TabletFleetPanel = ({
                           {assignedStudent}
                         </span>
                       )}
-                    </button>
+                    </div>
                   );
                 })}
               </div>
@@ -604,6 +771,83 @@ const TabletFleetPanel = ({
           )}
         </div>
       )}
+      {zoomedDevice &&
+        (() => {
+          const zoomedKey = String(zoomedDevice.id);
+          const zoomedStudent = studentByDeviceId.get(zoomedKey);
+          const modalContent = (
+            <div
+              id="workshop-tablet-screenshot-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Aperçu de l'écran ${zoomedDevice.name}`}
+              onClick={() => setZoomedDeviceId(null)}
+              className="fixed inset-0 z-1000 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-xs"
+            >
+              <div
+                onClick={(event) => event.stopPropagation()}
+                className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h4 className="text-sm font-extrabold text-slate-800">
+                      Écran : {zoomedDevice.name}
+                    </h4>
+                    {zoomedStudent && (
+                      <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700">
+                        {zoomedStudent}
+                      </span>
+                    )}
+                    <span className="text-[11px] text-slate-500">
+                      Actualisation auto ({Math.round(screenshotPeriodMs / 1000)} s)
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      id="workshop-tablet-screenshot-modal-refresh"
+                      type="button"
+                      onClick={handleRefreshScreenshotsNow}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                    >
+                      <RefreshIcon className="h-3.5 w-3.5" />
+                      Actualiser
+                    </button>
+                    <button
+                      id="workshop-tablet-screenshot-modal-close"
+                      type="button"
+                      onClick={() => setZoomedDeviceId(null)}
+                      className="rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                    >
+                      Fermer
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex min-h-[320px] flex-1 items-center justify-center bg-slate-950 p-3">
+                  {zoomedError ? (
+                    <p className="text-sm font-medium text-slate-300">
+                      Impossible de charger l'aperçu de l'écran (tablette en veille ou hors ligne).
+                    </p>
+                  ) : (
+                    <img
+                      id="workshop-tablet-screenshot-modal-image"
+                      src={buildTabletScreenshotUrl(zoomedKey, 900, screenshotTick)}
+                      alt={`Écran agrandi de ${zoomedDevice.name}`}
+                      onError={() => setZoomedError(true)}
+                      className="max-h-[75vh] max-w-full rounded object-contain"
+                    />
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+
+          if (typeof document !== "undefined" && document.body) {
+            return createPortal(modalContent, document.body);
+          }
+          return modalContent;
+        })()}
     </div>
   );
 };

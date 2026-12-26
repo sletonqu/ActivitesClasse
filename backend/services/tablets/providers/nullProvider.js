@@ -8,6 +8,10 @@ const EMPTY_CAPABILITIES = Object.freeze({
     restrictedMode: false,
     maxUrls: 0,
   },
+  screenshots: {
+    enabled: false,
+    defaultPeriodMs: 0,
+  },
 });
 
 function createNullProvider(reason) {
@@ -38,6 +42,9 @@ function createNullProvider(reason) {
       throw notConfiguredError();
     },
     sendScreenLock: async () => {
+      throw notConfiguredError();
+    },
+    getDeviceScreenshot: async () => {
       throw notConfiguredError();
     },
     resetSession: () => {},

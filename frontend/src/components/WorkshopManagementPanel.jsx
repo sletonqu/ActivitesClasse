@@ -97,6 +97,7 @@ const WorkshopManagementPanel = ({
   initialTabletsConfigured = undefined,
   initialTabletsProviderLabel = "",
   initialTabletsCapabilities = null,
+  initialShowTabletScreenshots = false,
 }) => {
   const isControlledGroup = typeof onSelectGroupId === "function";
   const isControlledActivity = typeof onSelectActivityId === "function";
@@ -1004,6 +1005,7 @@ const WorkshopManagementPanel = ({
           onClearAssignments={selectedClass?.id ? handleClearAllTabletAssignments : null}
           actionBusy={tabletActionBusy || pushingAllTablets}
           confirmAction={confirmAction}
+          defaultShowScreenshots={initialShowTabletScreenshots}
         />
       )}
 

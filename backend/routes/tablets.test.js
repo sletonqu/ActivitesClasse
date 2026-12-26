@@ -25,6 +25,7 @@ describe('Routes /api/tablets (provider agnostique, capacités & attributions é
       power: ['wakeup', 'reboot', 'shutdown'],
       screen: ['lock', 'unlock'],
       websites: { enabled: true, restrictedMode: true, maxUrls: 10 },
+      screenshots: { enabled: true, defaultPeriodMs: 10000 },
     },
     isConfigured: () => true,
     getStatus: () => ({
@@ -75,6 +76,13 @@ describe('Routes /api/tablets (provider agnostique, capacités & attributions é
       mockCalls.push({ method: 'sendScreenLock', deviceIds, action });
       return { ok: true, target: deviceIds.map(String), action };
     },
+    getDeviceScreenshot: async (deviceId, options) => {
+      mockCalls.push({ method: 'getDeviceScreenshot', deviceId, options });
+      return {
+        buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47]),
+        contentType: 'image/png',
+      };
+    },
   };
 
   // Exemple d'un futur opérateur local sans contrôle d'alimentation ni écran
@@ -85,6 +93,7 @@ describe('Routes /api/tablets (provider agnostique, capacités & attributions é
       power: [],
       screen: [],
       websites: { enabled: true, restrictedMode: false, maxUrls: 1 },
+      screenshots: { enabled: false, defaultPeriodMs: 0 },
     },
     isConfigured: () => true,
     getStatus: () => ({
@@ -277,6 +286,23 @@ describe('Routes /api/tablets (provider agnostique, capacités & attributions é
 
     const afterDel = await (await fetch(`${baseUrl}/tablets/assignments?classId=${testClassId}`)).json();
     assert.equal(afterDel.length, 0);
+  });
+
+  it('renvoie un aperçu image via GET /api/tablets/:deviceId/screenshot et 501 si non supporté', async () => {
+    activeProvider = fullProvider;
+    const okRes = await fetch(`${baseUrl}/tablets/974/screenshot?size=300`);
+    assert.equal(okRes.status, 200);
+    assert.equal(okRes.headers.get('content-type'), 'image/png');
+    assert.match(okRes.headers.get('cache-control') || '', /no-store/);
+    const bytes = Buffer.from(await okRes.arrayBuffer());
+    assert.deepEqual(bytes, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    assert.equal(mockCalls.at(-1).options.size, 300);
+
+    activeProvider = localProvider;
+    const unsupportedRes = await fetch(`${baseUrl}/tablets/tab-uuid-01/screenshot`);
+    assert.equal(unsupportedRes.status, 501);
+
+    activeProvider = fullProvider;
   });
 
   it('bloque strictement /api/tablets depuis un accès externe (ngrok)', async () => {
