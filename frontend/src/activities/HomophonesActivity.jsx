@@ -559,7 +559,7 @@ const HomophonesActivity = ({
 
               <div className="p-3 sm:p-4">
                 <div id="homophones-sentence" className="rounded-2xl border border-slate-200 bg-slate-50 px-3 py-4 sm:px-4">
-                  <div id="homophones-sentence-display" className="flex flex-wrap items-center justify-center gap-2 text-base sm:text-lg">
+                  <div id="homophones-sentence-display" className="activity-sentence-text flex flex-wrap items-center justify-center gap-2 text-xl sm:text-2xl">
                     {currentSentence.displayTokens.map((token) => {
                       if (token.isBlank) {
                         const displayText = selectedSound && !roundFinished
@@ -571,7 +571,7 @@ const HomophonesActivity = ({
                         return (
                           <span
                             key={token.id}
-                            className={`rounded-xl border px-2.5 py-1.5 font-semibold ${
+                            className={`rounded-xl border px-3 py-1.5 font-bold ${
                               roundFinished
                                 ? isCorrect
                                   ? "border-emerald-300 bg-emerald-100 text-emerald-900"
@@ -585,7 +585,7 @@ const HomophonesActivity = ({
                       }
 
                       return (
-                        <span key={token.id} className="rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-slate-700">
+                        <span key={token.id} className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 font-semibold text-slate-800">
                           {token.text}
                         </span>
                       );

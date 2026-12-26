@@ -182,6 +182,10 @@ body {
   letter-spacing: 0.01em;
 }
 
+.activity-sentence-text {
+  font-family: 'Outfit', sans-serif;
+}
+
 .activity-summary-confetti {
   position: absolute;
   z-index: 20;

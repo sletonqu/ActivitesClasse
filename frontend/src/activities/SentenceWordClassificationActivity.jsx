@@ -632,7 +632,7 @@ const SentenceWordClassificationActivity = ({
               <div className="p-3 sm:p-4">
                 <div id="sentence-word-current-sentence" className="rounded-2xl border border-slate-200 bg-slate-50 px-3 py-4 sm:px-4">
 
-                  <div id="sentence-word-pool" className="flex flex-wrap items-center justify-center gap-2 text-base sm:text-lg">
+                  <div id="sentence-word-pool" className="activity-sentence-text flex flex-wrap items-center justify-center gap-2 text-xl sm:text-2xl">
                     {currentSentence.displayTokens.map((token, index) => {
                       const pendingWord = token.runtimeId
                         ? currentWords.find((word) => word.runtimeId === token.runtimeId)
@@ -649,7 +649,7 @@ const SentenceWordClassificationActivity = ({
                             onDragStart={() => startDrag(pendingWord.runtimeId)}
                             onDragEnd={endDrag}
                             onClick={() => toggleSelection(pendingWord.runtimeId)}
-                            className={`rounded-xl border-2 bg-white px-2.5 py-1.5 text-center font-semibold text-slate-800 shadow-xs select-none transition-all ${
+                            className={`rounded-xl border-2 bg-white px-3 py-1.5 text-center font-semibold text-slate-800 shadow-xs select-none transition-all ${
                               isSelected
                                 ? "border-slate-500 ring-4 ring-slate-200"
                                 : "border-slate-200 hover:border-slate-300"
@@ -659,7 +659,7 @@ const SentenceWordClassificationActivity = ({
                                 : ""
                             }`}
                           >
-                            <span className="block text-sm font-bold text-slate-800 sm:text-base">{token.text}</span>
+                            <span className="block font-bold text-slate-800">{token.text}</span>
                           </PlacementTileButton>
                         );
                       }
@@ -667,9 +667,9 @@ const SentenceWordClassificationActivity = ({
                       return (
                         <span
                           key={token.id}
-                          className={`rounded-xl border px-2.5 py-1 text-slate-700 ${
+                          className={`rounded-xl border px-3 py-1.5 font-semibold text-slate-700 ${
                             token.isClassifiable
-                              ? "border-slate-200 bg-white font-semibold opacity-75"
+                              ? "border-slate-200 bg-white opacity-75"
                               : "border-slate-200 bg-white"
                           }`}
                         >

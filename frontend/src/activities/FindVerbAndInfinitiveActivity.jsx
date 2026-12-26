@@ -806,14 +806,14 @@ const FindVerbAndInfinitiveActivity = ({
               >
                 <div
                   id="find-verb-infinitive-tokens"
-                  className="flex flex-wrap items-start justify-center gap-x-2 gap-y-4 text-base sm:text-lg"
+                  className="activity-sentence-text flex flex-wrap items-start justify-center gap-x-2 gap-y-4 text-xl sm:text-2xl"
                 >
                   {currentSentence.tokens.map((token) => {
                     if (token.isPunctuation) {
                       return (
                         <span
                           key={token.id}
-                          className="self-center px-1 text-slate-700 select-none font-medium"
+                          className="self-center px-1 text-slate-700 select-none font-semibold"
                         >
                           {token.text}
                         </span>
@@ -881,7 +881,7 @@ const FindVerbAndInfinitiveActivity = ({
                                   : `${token.text} sélectionné`
                               : token.text
                           }
-                          className={`inline-flex items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 font-bold transition-all select-none ${tokenStyle} ${
+                          className={`inline-flex items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 font-semibold transition-all select-none ${tokenStyle} ${
                             roundFinished ? "cursor-default" : "cursor-pointer"
                           }`}
                         >
