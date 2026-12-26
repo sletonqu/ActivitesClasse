@@ -9,6 +9,12 @@ import {
   getDefaultActivityContentText,
   normalizeActivityContentForEditor,
 } from "../utils/activityManagement";
+import {
+  getActivityDiscipline,
+  getDisciplineCardStyles,
+  getDisciplineLabel,
+  sortActivitiesByDiscipline,
+} from "../utils/activityDiscipline";
 
 export const createEmptyActivityForm = () => ({
   title: "",
@@ -497,76 +503,82 @@ const ActivitiesManagementPanel = ({
             <p className="text-slate-500 text-sm">Aucune activité trouvée.</p>
           ) : (
             <ul id="activities-panel-list" className="space-y-3">
-              {[...activities]
-                .sort((a, b) => a.title.localeCompare(b.title))
-                .map((activity) => (
-                  <li
-                    id={`activity-card-${activity.id}`}
-                    key={activity.id}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => handleSelectActivityToEdit(activity)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" || event.key === " ") {
-                        event.preventDefault();
-                        handleSelectActivityToEdit(activity);
-                      }
-                    }}
-                    className={`border rounded-lg p-3 cursor-pointer ${
-                      String(selectedActivityEditId) === String(activity.id)
-                        ? "border-indigo-400 bg-indigo-50"
-                        : "border-slate-200"
-                    }`}
-                  >
-                    <div
-                      id={`activity-card-actions-${activity.id}`}
-                      className="flex items-center justify-between gap-3"
+              {sortActivitiesByDiscipline(activities).map((activity) => {
+                  const discipline = getActivityDiscipline(activity);
+                  const disciplineLabel = getDisciplineLabel(discipline);
+                  const disciplineCardStyles = getDisciplineCardStyles(discipline);
+                  const isSelected = String(selectedActivityEditId) === String(activity.id);
+
+                  return (
+                    <li
+                      id={`activity-card-${activity.id}`}
+                      key={activity.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => handleSelectActivityToEdit(activity)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          handleSelectActivityToEdit(activity);
+                        }
+                      }}
+                      className={`border rounded-lg p-3 cursor-pointer transition-colors ${
+                        isSelected ? disciplineCardStyles.cardSelected : disciplineCardStyles.cardBg
+                      }`}
                     >
-                      <p className="font-semibold text-slate-800">
-                        {activity.title}
-                        {activity.discipline && (
-                          <span className="ml-2 inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-700/10">
-                            {activity.discipline}{" "}
-                            {activity.category ? `- ${activity.category}` : ""}
-                          </span>
-                        )}
-                      </p>
-                      {String(selectedActivityEditId) === String(activity.id) && allowDelete && (
-                        <button
-                          id={`activity-delete-button-${activity.id}`}
-                          type="button"
-                          onClick={(event) => {
-                            event.preventDefault();
-                            event.stopPropagation();
-                            handleDeleteActivity(activity);
-                          }}
-                          title="Supprimer l'activité"
-                          disabled={
-                            deletingActivityId === String(activity.id) || deletingAllActivities
-                          }
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm bg-rose-600 text-white rounded-sm hover:bg-rose-700 disabled:opacity-60"
-                        >
-                          <DeleteIcon />
-                          {deletingActivityId === String(activity.id) ? "Suppression..." : ""}
-                        </button>
-                      )}
-                    </div>
-                    <div className="mt-1 flex items-center gap-2 flex-wrap">
-                      <span
-                        className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${
-                          activity.status === "Inactive"
-                            ? "bg-rose-50 text-rose-700 ring-rose-600/20"
-                            : "bg-emerald-50 text-emerald-700 ring-emerald-600/20"
-                        }`}
+                      <div
+                        id={`activity-card-actions-${activity.id}`}
+                        className="flex items-center justify-between gap-3"
                       >
-                        {activity.status === "Inactive" ? "● Inactive" : "● Active"}
-                      </span>
-                      <span className="text-xs text-slate-400">
-                        {activity.js_file || "Aucun fichier"}
-                      </span>
-                    </div>
-                  </li>
-                ))}
+                        <p className="font-semibold text-slate-800">
+                          {activity.title}
+                          {disciplineLabel && (
+                            <span
+                              id={`activity-card-discipline-${activity.id}`}
+                              className={`ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${disciplineCardStyles.badge}`}
+                            >
+                              {disciplineLabel}
+                              {activity.category ? ` - ${activity.category}` : ""}
+                            </span>
+                          )}
+                        </p>
+                        {isSelected && allowDelete && (
+                          <button
+                            id={`activity-delete-button-${activity.id}`}
+                            type="button"
+                            onClick={(event) => {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              handleDeleteActivity(activity);
+                            }}
+                            title="Supprimer l'activité"
+                            disabled={
+                              deletingActivityId === String(activity.id) || deletingAllActivities
+                            }
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm bg-rose-600 text-white rounded-sm hover:bg-rose-700 disabled:opacity-60"
+                          >
+                            <DeleteIcon />
+                            {deletingActivityId === String(activity.id) ? "Suppression..." : ""}
+                          </button>
+                        )}
+                      </div>
+                      <div className="mt-1 flex items-center gap-2 flex-wrap">
+                        <span
+                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${
+                            activity.status === "Inactive"
+                              ? "bg-white/80 text-rose-700 ring-rose-600/25"
+                              : "bg-white/80 text-emerald-700 ring-emerald-600/25"
+                          }`}
+                        >
+                          {activity.status === "Inactive" ? "● Inactive" : "● Active"}
+                        </span>
+                        <span className="text-xs text-slate-500">
+                          {activity.js_file || "Aucun fichier"}
+                        </span>
+                      </div>
+                    </li>
+                  );
+                })}
             </ul>
           )}
         </section>

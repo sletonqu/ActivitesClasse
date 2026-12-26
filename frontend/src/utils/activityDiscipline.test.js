@@ -4,10 +4,12 @@ import {
   DISCIPLINE_THEMES,
   FIXED_DISCIPLINES,
   getActivityDiscipline,
+  getDisciplineCardStyles,
   getDisciplineCategory,
   getDisciplineLabel,
   getDisciplinePriority,
   getDisciplineStyles,
+  sortActivitiesByDiscipline,
   sortActivityColumns,
 } from "./activityDiscipline";
 
@@ -29,10 +31,15 @@ describe("activityDiscipline utils", () => {
       expect(DISCIPLINE_CONFIG["Autres"].active).toContain("bg-violet-500");
     });
 
-    it("définit les thèmes resultsTable cohérents", () => {
+    it("définit les thèmes resultsTable et activityCard cohérents", () => {
       expect(DISCIPLINE_THEMES["Français"].resultsTable.headerBg).toContain("bg-sky-100");
       expect(DISCIPLINE_THEMES["Mathématiques"].resultsTable.headerBg).toContain("bg-emerald-100");
       expect(DISCIPLINE_THEMES["Outils"].resultsTable.headerBg).toContain("bg-amber-100");
+
+      expect(DISCIPLINE_THEMES["Français"].activityCard.cardBg).toContain("bg-sky-50");
+      expect(DISCIPLINE_THEMES["Mathématiques"].activityCard.cardBg).toContain("bg-emerald-50");
+      expect(DISCIPLINE_THEMES["Outils"].activityCard.cardBg).toContain("bg-amber-50");
+      expect(DISCIPLINE_THEMES["Autres"].activityCard.cardBg).toContain("bg-violet-50");
     });
   });
   describe("getDisciplineCategory", () => {
@@ -165,6 +172,46 @@ describe("activityDiscipline utils", () => {
     });
   });
 
+  describe("getDisciplineCardStyles", () => {
+    it("renvoie les classes sky pour Français", () => {
+      const styles = getDisciplineCardStyles("Français");
+      expect(styles.category).toBe("francais");
+      expect(styles.cardBg).toContain("bg-sky-50");
+      expect(styles.cardSelected).toContain("bg-sky-100");
+      expect(styles.badge).toContain("bg-sky-200");
+      expect(styles.badge).toContain("text-sky-800");
+    });
+
+    it("renvoie les classes emerald pour Mathématiques", () => {
+      const styles = getDisciplineCardStyles("Mathématiques");
+      expect(styles.category).toBe("mathematiques");
+      expect(styles.cardBg).toContain("bg-emerald-50");
+      expect(styles.cardSelected).toContain("bg-emerald-100");
+      expect(styles.badge).toContain("bg-emerald-200");
+      expect(styles.badge).toContain("text-emerald-800");
+    });
+
+    it("renvoie les classes amber pour Outils", () => {
+      const styles = getDisciplineCardStyles("Outils");
+      expect(styles.category).toBe("outils");
+      expect(styles.cardBg).toContain("bg-amber-50");
+      expect(styles.cardSelected).toContain("bg-amber-100");
+      expect(styles.badge).toContain("bg-amber-200");
+      expect(styles.badge).toContain("text-amber-800");
+    });
+
+    it("renvoie les classes violet pour Autres ou discipline absente", () => {
+      const styles = getDisciplineCardStyles("Questionner le monde");
+      expect(styles.category).toBe("autre");
+      expect(styles.cardBg).toContain("bg-violet-50");
+      expect(styles.cardSelected).toContain("bg-violet-100");
+      expect(styles.badge).toContain("bg-violet-200");
+      expect(styles.badge).toContain("text-violet-800");
+
+      expect(getDisciplineCardStyles("").cardBg).toContain("bg-violet-50");
+    });
+  });
+
   describe("getDisciplineLabel", () => {
     it("renvoie les labels canoniques pour Français et Mathématiques", () => {
       expect(getDisciplineLabel("francais")).toBe("Français");
@@ -172,6 +219,33 @@ describe("activityDiscipline utils", () => {
       expect(getDisciplineLabel("Outils")).toBe("Outils");
       expect(getDisciplineLabel("")).toBe("");
       expect(getDisciplineLabel(null)).toBe("");
+    });
+  });
+
+  describe("sortActivitiesByDiscipline", () => {
+    it("trie les activités par discipline puis par ordre alphabétique sans muter le tableau d'origine", () => {
+      const activities = [
+        { id: 1, title: "Tableau blanc", discipline: "Outils" },
+        { id: 2, title: "Soustraction", discipline: "Mathématiques" },
+        { id: 3, title: "Verbes", discipline: "Français" },
+        { id: 4, title: "Addition", discipline: "Mathématiques" },
+        { id: 5, title: "Accord", discipline: "Français" },
+        { id: 6, title: "Sciences", discipline: "Questionner le monde" },
+        { id: 7, title: "Chronomètre", discipline: "Outils" },
+      ];
+
+      const sorted = sortActivitiesByDiscipline(activities);
+
+      expect(sorted.map((a) => a.title)).toEqual([
+        "Accord",
+        "Verbes",
+        "Addition",
+        "Soustraction",
+        "Chronomètre",
+        "Tableau blanc",
+        "Sciences",
+      ]);
+      expect(activities[0].title).toBe("Tableau blanc");
     });
   });
 

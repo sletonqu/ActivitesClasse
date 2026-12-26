@@ -14,6 +14,7 @@ export const KNOWN_ACTIVITY_DISCIPLINES = Object.fromEntries(
  * Source unique de vérité pour :
  * - studentHeader : styles des boutons et listes déroulantes de student-header (StudentView)
  * - resultsTable  : styles des en-têtes et cellules de ResultsView
+ * - activityCard  : styles des cartes et étiquettes dans ActivitiesManagementPanel (TeacherView & AdminView)
  */
 export const DISCIPLINE_THEMES = {
   "Français": {
@@ -33,6 +34,11 @@ export const DISCIPLINE_THEMES = {
       cellBg: "bg-sky-50/30 border-sky-200",
       badge: "bg-sky-200 text-sky-800",
     },
+    activityCard: {
+      cardBg: "bg-sky-50 border-sky-200 hover:bg-sky-100/70",
+      cardSelected: "bg-sky-100 border-sky-400 ring-1 ring-sky-300",
+      badge: "bg-sky-200 text-sky-800 ring-sky-700/15",
+    },
   },
   "Mathématiques": {
     key: "mathematiques",
@@ -50,6 +56,11 @@ export const DISCIPLINE_THEMES = {
       subHeaderBg: "bg-emerald-50 text-emerald-800 border-emerald-200",
       cellBg: "bg-emerald-50/30 border-emerald-200",
       badge: "bg-emerald-200 text-emerald-800",
+    },
+    activityCard: {
+      cardBg: "bg-emerald-50 border-emerald-200 hover:bg-emerald-100/70",
+      cardSelected: "bg-emerald-100 border-emerald-400 ring-1 ring-emerald-300",
+      badge: "bg-emerald-200 text-emerald-800 ring-emerald-700/15",
     },
   },
   "Outils": {
@@ -69,6 +80,11 @@ export const DISCIPLINE_THEMES = {
       cellBg: "bg-amber-50/30 border-amber-200",
       badge: "bg-amber-200 text-amber-800",
     },
+    activityCard: {
+      cardBg: "bg-amber-50 border-amber-200 hover:bg-amber-100/70",
+      cardSelected: "bg-amber-100 border-amber-400 ring-1 ring-amber-300",
+      badge: "bg-amber-200 text-amber-800 ring-amber-700/15",
+    },
   },
   "Autres": {
     key: "autre",
@@ -86,6 +102,11 @@ export const DISCIPLINE_THEMES = {
       subHeaderBg: "bg-violet-50 text-violet-800 border-violet-200",
       cellBg: "bg-violet-50/30 border-violet-200",
       badge: "bg-violet-200 text-violet-800",
+    },
+    activityCard: {
+      cardBg: "bg-violet-50 border-violet-200 hover:bg-violet-100/70",
+      cardSelected: "bg-violet-100 border-violet-400 ring-1 ring-violet-300",
+      badge: "bg-violet-200 text-violet-800 ring-violet-700/15",
     },
   },
 };
@@ -170,30 +191,53 @@ export const getDisciplinePriority = (discipline) => {
 };
 
 /**
+ * Compare deux activités pour les trier par discipline puis par ordre alphabétique :
+ * - d'abord par discipline : Français, puis Mathématiques, puis Outils, puis autres disciplines (ordre alphabétique), puis non renseignées
+ * - puis par ordre alphabétique du titre dans chacune des disciplines
+ */
+export const compareActivitiesByDiscipline = (activityA, activityB) => {
+  const discA = getActivityDiscipline(activityA);
+  const discB = getActivityDiscipline(activityB);
+  const prioA = getDisciplinePriority(discA);
+  const prioB = getDisciplinePriority(discB);
+
+  if (prioA !== prioB) {
+    return prioA - prioB;
+  }
+
+  if (prioA === 4) {
+    const discComp = discA.localeCompare(discB, "fr", { sensitivity: "base" });
+    if (discComp !== 0) return discComp;
+  }
+
+  const titleA = String(activityA?.title || "");
+  const titleB = String(activityB?.title || "");
+  return titleA.localeCompare(titleB, "fr", { sensitivity: "base" });
+};
+
+/**
+ * Trie une liste d'activités par discipline puis par ordre alphabétique
+ */
+export const sortActivitiesByDiscipline = (activities) => {
+  return [...activities].sort(compareActivitiesByDiscipline);
+};
+
+/**
  * Trie les colonnes d'activités :
  * - d'abord par discipline : Français, puis Mathématiques, puis Outils, puis autres disciplines, puis non renseignées
  * - puis par ordre alphabétique dans chacune des disciplines
  */
 export const sortActivityColumns = (columns) => {
-  return [...columns].sort((colA, colB) => {
-    const discA = getActivityDiscipline(colA.activity);
-    const discB = getActivityDiscipline(colB.activity);
-    const prioA = getDisciplinePriority(discA);
-    const prioB = getDisciplinePriority(discB);
+  return [...columns].sort((colA, colB) =>
+    compareActivitiesByDiscipline(colA.activity, colB.activity)
+  );
+};
 
-    if (prioA !== prioB) {
-      return prioA - prioB;
-    }
-
-    if (prioA === 4) {
-      const discComp = discA.localeCompare(discB, "fr", { sensitivity: "base" });
-      if (discComp !== 0) return discComp;
-    }
-
-    const titleA = String(colA.activity?.title || "");
-    const titleB = String(colB.activity?.title || "");
-    return titleA.localeCompare(titleB, "fr", { sensitivity: "base" });
-  });
+const getDisciplineThemeByCategory = (category) => {
+  if (category === "francais") return DISCIPLINE_THEMES["Français"];
+  if (category === "mathematiques") return DISCIPLINE_THEMES["Mathématiques"];
+  if (category === "outils") return DISCIPLINE_THEMES["Outils"];
+  return DISCIPLINE_THEMES["Autres"];
 };
 
 /**
@@ -201,26 +245,19 @@ export const sortActivityColumns = (columns) => {
  */
 export const getDisciplineStyles = (discipline) => {
   const category = getDisciplineCategory(discipline);
-  if (category === "francais") {
-    return {
-      category,
-      ...DISCIPLINE_THEMES["Français"].resultsTable,
-    };
-  }
-  if (category === "mathematiques") {
-    return {
-      category,
-      ...DISCIPLINE_THEMES["Mathématiques"].resultsTable,
-    };
-  }
-  if (category === "outils") {
-    return {
-      category,
-      ...DISCIPLINE_THEMES["Outils"].resultsTable,
-    };
-  }
   return {
     category,
-    ...DISCIPLINE_THEMES["Autres"].resultsTable,
+    ...getDisciplineThemeByCategory(category).resultsTable,
+  };
+};
+
+/**
+ * Fournit les classes Tailwind de styling pour une carte d'activité (Admin & Enseignant)
+ */
+export const getDisciplineCardStyles = (discipline) => {
+  const category = getDisciplineCategory(discipline);
+  return {
+    category,
+    ...getDisciplineThemeByCategory(category).activityCard,
   };
 };
