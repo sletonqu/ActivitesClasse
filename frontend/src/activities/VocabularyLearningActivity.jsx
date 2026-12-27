@@ -1471,7 +1471,7 @@ const VocabularyLearningActivity = ({
               <div className="space-y-1">
                 <div
                   id="vocabulary-discovery-word"
-                  className="text-3xl sm:text-5xl font-black text-indigo-950 tracking-tight"
+                  className="activity-sentence-text text-3xl sm:text-5xl font-black text-indigo-950 tracking-tight"
                 >
                   {currentWord.word}
                 </div>
@@ -1487,7 +1487,7 @@ const VocabularyLearningActivity = ({
 
               <div
                 id="vocabulary-discovery-definition"
-                className="w-full max-w-4xl rounded-2xl border border-indigo-200 bg-indigo-50/70 px-6 py-4 text-xl sm:text-2xl font-bold text-slate-800"
+                className="activity-sentence-text w-full max-w-4xl rounded-2xl border border-indigo-200 bg-indigo-50/70 px-6 py-4 text-xl sm:text-2xl font-bold text-slate-800"
               >
                 « {currentWord.definition} »
               </div>
@@ -1519,7 +1519,7 @@ const VocabularyLearningActivity = ({
                 </p>
                 <div
                   id="vocabulary-revision-definition-prompt"
-                  className="w-full rounded-2xl border-2 border-indigo-200 bg-indigo-50/70 px-6 py-4 text-xl sm:text-2xl font-bold text-slate-900"
+                  className="activity-sentence-text w-full rounded-2xl border-2 border-indigo-200 bg-indigo-50/70 px-6 py-4 text-xl sm:text-2xl font-bold text-slate-900"
                 >
                   « {currentWord.definition} »
                 </div>
@@ -1539,7 +1539,7 @@ const VocabularyLearningActivity = ({
 
               <div
                 id="vocabulary-cloze-sentence-display"
-                className="w-full max-w-4xl rounded-2xl border-2 border-slate-200 bg-slate-50 px-6 py-5 text-xl sm:text-3xl font-extrabold leading-relaxed text-slate-900"
+                className="activity-sentence-text w-full max-w-4xl rounded-2xl border-2 border-slate-200 bg-slate-50 px-6 py-5 text-xl sm:text-3xl font-extrabold leading-relaxed text-slate-900"
               >
                 {renderClozeWithSelection(currentClozeSentence)}
               </div>
