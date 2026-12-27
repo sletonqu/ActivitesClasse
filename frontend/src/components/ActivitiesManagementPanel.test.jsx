@@ -164,6 +164,9 @@ describe("ActivitiesManagementPanel - Rendu Admin et Enseignant", () => {
     expect(html).toContain('id="categories-list"');
     expect(html).toContain('id="activities-panel-list-section"');
     expect(html).toContain('id="activities-panel-edit-section"');
+    expect(html).toMatch(
+      /id="activities-panel-edit-section"[^>]*class="[^"]*lg:self-start[^"]*lg:mt-\[var\(--aligned-panel-offset,0px\)\][^"]*"/
+    );
     expect(html).toContain('value="Trier les mots"');
   });
 

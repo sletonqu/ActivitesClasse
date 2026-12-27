@@ -68,6 +68,9 @@ describe("StudentsManagementPanel - Rendu", () => {
     expect(html).toContain('id="student-row-1"');
     expect(html).toContain("Groupe : Groupe Bleu");
     expect(html).toContain('id="students-panel-edit-section"');
+    expect(html).toMatch(
+      /id="students-panel-edit-section"[^>]*class="[^"]*lg:self-start[^"]*lg:mt-\[var\(--aligned-panel-offset,0px\)\][^"]*"/
+    );
     expect(html).toContain('value="Dupont"');
     expect(html).toContain('value="Alice"');
   });

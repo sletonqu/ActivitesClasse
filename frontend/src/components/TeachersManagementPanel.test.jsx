@@ -77,6 +77,9 @@ describe("TeachersManagementPanel - Rendu", () => {
     expect(html).toContain('id="teacher-row-1"');
     expect(html).toContain("Classes associées : CE1 A");
     expect(html).toContain('id="teachers-panel-edit-section"');
+    expect(html).toMatch(
+      /id="teachers-panel-edit-section"[^>]*class="[^"]*lg:self-start[^"]*lg:mt-\[var\(--aligned-panel-offset,0px\)\][^"]*"/
+    );
     expect(html).toContain('value="Mme Martin"');
     expect(html).toContain('value="martin@ecole.local"');
   });

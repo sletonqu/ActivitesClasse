@@ -8,12 +8,12 @@ const CollapsibleSection = ({
   children,
 }) => {
   return (
-    <section id={id} className="w-full mb-4">
+    <section id={id} className="w-full mb-3">
       <button
         id={`${id}-toggle`}
         type="button"
         onClick={onToggle}
-        className={`w-full flex items-center justify-between rounded-xl border px-5 py-4 text-left shadow transition-colors ${
+        className={`w-full flex items-center justify-between rounded-xl border px-4 py-3 text-left shadow transition-colors ${
           isOpen
             ? "border-sky-200 bg-sky-50 hover:bg-sky-100"
             : "border-slate-200 bg-white hover:bg-slate-50"
@@ -26,7 +26,7 @@ const CollapsibleSection = ({
       </button>
 
       {isOpen && (
-        <div id={`${id}-content`} className="mt-3 rounded-2xl bg-sky-50/60 p-3 ring-1 ring-sky-100">
+        <div id={`${id}-content`} className="mt-2 rounded-2xl bg-sky-50/60 p-2 sm:p-2.5 ring-1 ring-sky-100">
           {children}
         </div>
       )}

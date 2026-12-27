@@ -3,6 +3,7 @@ import { AddIcon, DeleteAllIcon, DeleteIcon, EditIcon } from "./ActionIcons";
 import ActivityFormFields from "./ActivityFormFields";
 import JsonEditorModal from "./JsonEditorModal";
 import { API_URL } from "../config/api";
+import useAlignedSidePanel from "../hooks/useAlignedSidePanel";
 import useAutoDismissMessage from "../hooks/useAutoDismissMessage";
 import {
   ACTIVITY_FILES,
@@ -138,10 +139,26 @@ const ActivitiesManagementPanel = ({
     ? "lg:basis-1/3 lg:max-w-[33.333333%]"
     : "lg:basis-1/2 lg:max-w-none";
 
+  const {
+    listSectionRef,
+    sidePanelRef: editSectionRef,
+    sideTitleRef: editTitleRef,
+    registerItemRef: registerActivityCardRef,
+    requestScrollIntoView: requestScrollEditIntoView,
+    resetAlignment: resetEditAlignment,
+    sidePanelStyle: editSectionStyle,
+    sidePanelClassName: editSectionAlignmentClassName,
+  } = useAlignedSidePanel({
+    isVisible: shouldRenderEditSection,
+    selectedId: selectedActivityEditId,
+    layoutDeps: [activities.length, editActivityError, activityMessage, activityError],
+  });
+
   const resetActivityEditor = () => {
     setSelectedActivityEditId("");
     setEditForm(createEmptyActivityForm());
     setEditActivityError("");
+    resetEditAlignment();
   };
 
   useEffect(() => {
@@ -226,6 +243,7 @@ const ActivitiesManagementPanel = ({
   };
 
   const handleSelectActivityToEdit = (activity) => {
+    requestScrollEditIntoView();
     setSelectedActivityEditId(String(activity.id));
     setEditForm(createEditFormFromActivity(activity));
     setEditActivityError("");
@@ -468,6 +486,7 @@ const ActivitiesManagementPanel = ({
 
       {showActivitiesList && (
         <section
+          ref={listSectionRef}
           id="activities-panel-list-section"
           className={`w-full grow bg-white rounded-xl shadow-sm p-6 ${listSectionClassName}`}
         >
@@ -511,6 +530,7 @@ const ActivitiesManagementPanel = ({
 
                   return (
                     <li
+                      ref={registerActivityCardRef(activity.id)}
                       id={`activity-card-${activity.id}`}
                       key={activity.id}
                       role="button"
@@ -586,10 +606,16 @@ const ActivitiesManagementPanel = ({
 
       {shouldRenderEditSection && (
         <section
+          ref={editSectionRef}
           id="activities-panel-edit-section"
-          className={`w-full grow bg-white rounded-xl shadow-sm p-6 ${editSectionClassName}`}
+          style={editSectionStyle}
+          className={`w-full grow bg-white rounded-xl shadow-sm p-6 ${editSectionAlignmentClassName} ${editSectionClassName}`}
         >
-          <h3 id="activities-panel-edit-title" className="text-xl font-bold text-slate-800 mb-4">
+          <h3
+            ref={editTitleRef}
+            id="activities-panel-edit-title"
+            className="text-xl font-bold text-slate-800 mb-4"
+          >
             Modifier l'activité
           </h3>
 

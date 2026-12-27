@@ -42,6 +42,9 @@ describe("GroupManagementPanel - Gestion des couleurs et affectations", () => {
     );
 
     expect(html).toContain('id="groups-panel-students-section"');
+    expect(html).toMatch(
+      /id="groups-panel-students-section"[^>]*class="[^"]*lg:self-start[^"]*lg:mt-\[var\(--aligned-panel-offset,0px\)\][^"]*"/
+    );
     expect(html).toContain('id="groups-panel-color-section"');
     expect(html).toContain('id="groups-panel-open-palette-btn"');
     expect(html).toContain('id="groups-panel-current-color-dot"');

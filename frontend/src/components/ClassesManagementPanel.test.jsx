@@ -68,6 +68,9 @@ describe("ClassesManagementPanel - Rendu", () => {
     expect(html).toContain("Enseignant associé: Mme Martin");
     expect(html).toContain("Enseignant associé: Aucun");
     expect(html).toContain('id="classes-panel-edit-section"');
+    expect(html).toMatch(
+      /id="classes-panel-edit-section"[^>]*class="[^"]*lg:self-start[^"]*lg:mt-\[var\(--aligned-panel-offset,0px\)\][^"]*"/
+    );
     expect(html).toContain('value="CE1 A"');
   });
 });

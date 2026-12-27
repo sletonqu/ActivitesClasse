@@ -121,14 +121,49 @@ const TeacherView = () => {
     <div
       id="teacher-view-root"
       style={{ "--view-background-icon": `url(${VIEW_BACKGROUND_ICON})` }}
-      className="min-h-screen bg-slate-100 px-3 py-4 sm:px-4 sm:py-6"
+      className="min-h-screen bg-[#e2ebf6] px-3 py-4 sm:px-4 sm:py-6"
     >
-      <div className="w-full max-w-[1024px] mx-auto">
-        <div className="mb-5 flex flex-col items-start justify-between gap-3 sm:mb-6 sm:flex-row sm:items-center sm:gap-4">
-          <h2 className="text-xl font-bold text-slate-800 sm:text-2xl">Espace Enseignant</h2>
+      <div className="w-full max-w-[1320px] mx-auto">
+        <div
+          id="teacher-view-header"
+          className="mb-4 flex flex-col items-stretch justify-between gap-3 sm:mb-5 lg:flex-row lg:items-center lg:gap-4"
+        >
+          <h2
+            id="teacher-view-title"
+            className="shrink-0 text-xl font-bold text-slate-800 sm:text-2xl"
+          >
+            Espace Enseignant
+          </h2>
+
+          <div
+            id="bloc-classe-active"
+            className="flex w-full items-center gap-2.5 rounded-xl bg-white px-3.5 py-2 shadow-sm lg:flex-1 lg:max-w-md"
+          >
+            <label
+              id="bloc-classe-active-label"
+              htmlFor="teacher-view-class-selector"
+              className="shrink-0 text-sm font-semibold text-slate-700"
+            >
+              Classe ciblée
+            </label>
+            <select
+              id="teacher-view-class-selector"
+              value={selectedClassId}
+              onChange={(e) => setSelectedClassId(e.target.value)}
+              className="w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm focus:outline-hidden focus:ring-2 focus:ring-sky-400"
+            >
+              <option value="">Sélectionner une classe</option>
+              {classes.map((cls) => (
+                <option key={cls.id} value={cls.id}>
+                  {cls.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <div
             id="teacher-view-navigation-actions"
-            className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end sm:gap-3"
+            className="flex w-full shrink-0 flex-wrap items-center gap-2 sm:w-auto sm:justify-end sm:gap-3"
           >
             <button
               id="teacher-view-activities-button"
@@ -147,22 +182,6 @@ const TeacherView = () => {
               Tableau des résultats
             </button>
           </div>
-        </div>
-
-        <div id="bloc-classe-active" className="w-full bg-white rounded-xl shadow-sm p-6 mb-6">
-          <label className="block text-sm font-semibold text-slate-700 mb-2">Classe ciblée</label>
-          <select
-            value={selectedClassId}
-            onChange={(e) => setSelectedClassId(e.target.value)}
-            className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-hidden focus:ring-2 focus:ring-sky-400"
-          >
-            <option value="">Sélectionner une classe</option>
-            {classes.map((cls) => (
-              <option key={cls.id} value={cls.id}>
-                {cls.name}
-              </option>
-            ))}
-          </select>
         </div>
 
         {selectedClassId && (
@@ -214,7 +233,7 @@ const TeacherView = () => {
             isOpen={openSectionId === "workshop-management"}
             onToggle={() => handleToggleSection("workshop-management")}
           >
-            <div id="teacher-workshop-panel-wrapper" className="w-full mb-6">
+            <div id="teacher-workshop-panel-wrapper" className="w-full">
               <WorkshopManagementPanel
                 key={selectedClassId}
                 selectedClass={selectedClass}
@@ -252,7 +271,7 @@ const TeacherView = () => {
           isOpen={openSectionId === "vocabulary-management"}
           onToggle={() => handleToggleSection("vocabulary-management")}
         >
-          <div id="teacher-vocabulary-panel-wrapper" className="w-full mb-6">
+          <div id="teacher-vocabulary-panel-wrapper" className="w-full">
             <VocabularyCreatorPanel
               selectedClassId={selectedClassId}
               classes={classes}
@@ -269,7 +288,7 @@ const TeacherView = () => {
           isOpen={openSectionId === "activities-management"}
           onToggle={() => handleToggleSection("activities-management")}
         >
-          <div id="zone-gestion-activites" className="w-full mb-6">
+          <div id="zone-gestion-activites" className="w-full">
             <ActivitiesManagementPanel
               activities={activities}
               loadingActivities={loadingActivities}

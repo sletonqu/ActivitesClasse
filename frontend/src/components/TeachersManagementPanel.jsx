@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { AddIcon, DeleteAllIcon, DeleteIcon, EditIcon } from "./ActionIcons";
 import { API_URL } from "../config/api";
+import useAlignedSidePanel from "../hooks/useAlignedSidePanel";
 import useAutoDismissMessage from "../hooks/useAutoDismissMessage";
 
 export const buildTeacherUpdateRequest = (selectedTeacher, { name, email, password }) => {
@@ -99,6 +100,21 @@ const TeachersManagementPanel = ({
     ? "lg:basis-1/3 lg:max-w-[33.333333%]"
     : "lg:basis-1/2 lg:max-w-[50%]";
 
+  const {
+    listSectionRef,
+    sidePanelRef: editSectionRef,
+    sideTitleRef: editTitleRef,
+    registerItemRef: registerTeacherRowRef,
+    requestScrollIntoView: requestScrollEditIntoView,
+    resetAlignment: resetEditAlignment,
+    sidePanelStyle: editSectionStyle,
+    sidePanelClassName: editSectionAlignmentClassName,
+  } = useAlignedSidePanel({
+    isVisible: shouldRenderEditSection,
+    selectedId: selectedTeacherId,
+    layoutDeps: [teachers.length, classes.length],
+  });
+
   const handleToggleTeachersList = async () => {
     const next = !showTeachersList;
     setShowTeachersList(next);
@@ -109,6 +125,7 @@ const TeachersManagementPanel = ({
       setEditTeacherName("");
       setEditTeacherEmail("");
       setEditTeacherPassword("");
+      resetEditAlignment();
     }
   };
 
@@ -117,6 +134,7 @@ const TeachersManagementPanel = ({
       return;
     }
 
+    requestScrollEditIntoView();
     setSelectedTeacherId(String(teacher.id));
     setEditTeacherName(String(teacher.name || ""));
     setEditTeacherEmail(String(teacher.email || ""));
@@ -415,6 +433,7 @@ const TeachersManagementPanel = ({
 
       {showTeachersList && (
         <section
+          ref={listSectionRef}
           id="teachers-panel-list-section"
           className={`w-full grow bg-white rounded-xl shadow-sm p-6 ${listSectionClassName}`}
         >
@@ -454,6 +473,7 @@ const TeachersManagementPanel = ({
 
                 return (
                   <li
+                    ref={registerTeacherRowRef(teacher.id)}
                     id={`teacher-row-${teacher.id}`}
                     key={teacher.id}
                     role="button"
@@ -510,10 +530,16 @@ const TeachersManagementPanel = ({
 
       {shouldRenderEditSection && (
         <section
+          ref={editSectionRef}
           id="teachers-panel-edit-section"
-          className="w-full grow bg-white rounded-xl shadow-sm p-6 lg:basis-1/3 lg:max-w-[33.333333%]"
+          style={editSectionStyle}
+          className={`w-full grow bg-white rounded-xl shadow-sm p-6 ${editSectionAlignmentClassName} lg:basis-1/3 lg:max-w-[33.333333%]`}
         >
-          <h3 id="teachers-panel-edit-title" className="text-xl font-bold text-slate-800 mb-4">
+          <h3
+            ref={editTitleRef}
+            id="teachers-panel-edit-title"
+            className="text-xl font-bold text-slate-800 mb-4"
+          >
             Modifier l'enseignant
           </h3>
 

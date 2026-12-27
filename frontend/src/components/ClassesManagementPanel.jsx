@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { AddIcon, DeleteAllIcon, DeleteIcon, EditIcon } from "./ActionIcons";
 import { API_URL } from "../config/api";
+import useAlignedSidePanel from "../hooks/useAlignedSidePanel";
 import useAutoDismissMessage from "../hooks/useAutoDismissMessage";
 
 export const buildClassUpdateRequest = (selectedClass, { name, teacherId }) => {
@@ -107,6 +108,21 @@ const ClassesManagementPanel = ({
     ? "lg:basis-1/3 lg:max-w-[33.333333%]"
     : "lg:basis-1/2 lg:max-w-[50%]";
 
+  const {
+    listSectionRef,
+    sidePanelRef: editSectionRef,
+    sideTitleRef: editTitleRef,
+    registerItemRef: registerClassRowRef,
+    requestScrollIntoView: requestScrollEditIntoView,
+    resetAlignment: resetEditAlignment,
+    sidePanelStyle: editSectionStyle,
+    sidePanelClassName: editSectionAlignmentClassName,
+  } = useAlignedSidePanel({
+    isVisible: shouldRenderEditSection,
+    selectedId: selectedClassId,
+    layoutDeps: [classes.length, teachers.length],
+  });
+
   const handleToggleClassesList = async () => {
     const next = !showClassesList;
     setShowClassesList(next);
@@ -116,6 +132,7 @@ const ClassesManagementPanel = ({
       setSelectedClassId("");
       setEditClassName("");
       setEditClassTeacherId("");
+      resetEditAlignment();
     }
   };
 
@@ -124,6 +141,7 @@ const ClassesManagementPanel = ({
       return;
     }
 
+    requestScrollEditIntoView();
     setSelectedClassId(String(cls.id));
     setEditClassName(String(cls.name || ""));
     setEditClassTeacherId(
@@ -379,6 +397,7 @@ const ClassesManagementPanel = ({
 
       {showClassesList && (
         <section
+          ref={listSectionRef}
           id="classes-panel-list-section"
           className={`w-full grow bg-white rounded-xl shadow-sm p-6 ${listSectionClassName}`}
         >
@@ -415,6 +434,7 @@ const ClassesManagementPanel = ({
 
                 return (
                   <li
+                    ref={registerClassRowRef(cls.id)}
                     id={`class-row-${cls.id}`}
                     key={cls.id}
                     role="button"
@@ -468,10 +488,16 @@ const ClassesManagementPanel = ({
 
       {shouldRenderEditSection && (
         <section
+          ref={editSectionRef}
           id="classes-panel-edit-section"
-          className="w-full grow bg-white rounded-xl shadow-sm p-6 lg:basis-1/3 lg:max-w-[33.333333%]"
+          style={editSectionStyle}
+          className={`w-full grow bg-white rounded-xl shadow-sm p-6 ${editSectionAlignmentClassName} lg:basis-1/3 lg:max-w-[33.333333%]`}
         >
-          <h3 id="classes-panel-edit-title" className="text-xl font-bold text-slate-800 mb-4">
+          <h3
+            ref={editTitleRef}
+            id="classes-panel-edit-title"
+            className="text-xl font-bold text-slate-800 mb-4"
+          >
             Modifier la classe
           </h3>
 

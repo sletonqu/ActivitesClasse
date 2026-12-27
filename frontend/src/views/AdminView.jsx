@@ -71,10 +71,10 @@ const AdminView = () => {
     <div
       id="admin-view-root"
       style={{ "--view-background-icon": `url(${VIEW_BACKGROUND_ICON})` }}
-      className="min-h-screen bg-slate-100 px-4 py-6"
+      className="min-h-screen bg-[#e2ebf6] px-4 py-6"
     >
-      <div className="w-full max-w-[1024px] mx-auto">
-        <h2 id="admin-view-title" className="text-2xl font-bold text-slate-800 mb-6">
+      <div className="w-full max-w-[1320px] mx-auto">
+        <h2 id="admin-view-title" className="text-2xl font-bold text-slate-800 mb-4 sm:mb-5">
           Tableau de bord Administrateur
         </h2>
 

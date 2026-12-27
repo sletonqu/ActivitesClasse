@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { AddIcon, DeleteAllIcon, DeleteIcon, RemoveAllIcon, RemoveIcon } from "./ActionIcons";
 import { API_URL } from "../config/api";
+import useAlignedSidePanel from "../hooks/useAlignedSidePanel";
 import useAutoDismissMessage from "../hooks/useAutoDismissMessage";
 import {
   DEFAULT_GROUP_COLOR,
@@ -71,6 +72,23 @@ const GroupManagementPanel = ({
     }
   }, [selectedGroup?.id, selectedGroup?.color]);
 
+  const shouldRenderGroupPanel = showGroupsList && Boolean(selectedGroup);
+
+  const {
+    listSectionRef,
+    sidePanelRef: groupPanelRef,
+    sideTitleRef: groupTitleRef,
+    registerItemRef: registerGroupRowRef,
+    requestScrollIntoView: requestScrollGroupPanelIntoView,
+    resetAlignment: resetGroupPanelAlignment,
+    sidePanelStyle: groupPanelStyle,
+    sidePanelClassName: groupPanelAlignmentClassName,
+  } = useAlignedSidePanel({
+    isVisible: shouldRenderGroupPanel,
+    selectedId: selectedGroupId,
+    layoutDeps: [groups.length, groupStudents.length, isPaletteOpen],
+  });
+
   const handleToggleGroupsList = async () => {
     const next = !showGroupsList;
     setShowGroupsList(next);
@@ -79,10 +97,12 @@ const GroupManagementPanel = ({
     } else {
       setSelectedGroupId("");
       setSelectedAvailableStudentId("");
+      resetGroupPanelAlignment();
     }
   };
 
   const handleSelectGroup = (groupId) => {
+    requestScrollGroupPanelIntoView();
     setSelectedGroupId(String(groupId));
     setSelectedAvailableStudentId("");
     setGroupError("");
@@ -378,6 +398,7 @@ const GroupManagementPanel = ({
 
       {showGroupsList && (
         <section
+          ref={listSectionRef}
           id="groups-panel-list-section"
           className={`w-full ${selectedGroupId ? "lg:w-1/3" : "lg:w-1/2"} bg-white rounded-xl shadow-sm p-6`}
         >
@@ -409,6 +430,7 @@ const GroupManagementPanel = ({
             <ul id="groups-panel-list" className="space-y-3">
               {groups.map((group) => (
                 <li
+                  ref={registerGroupRowRef(group.id)}
                   id={`group-row-${group.id}`}
                   key={group.id}
                   role="button"
@@ -468,17 +490,23 @@ const GroupManagementPanel = ({
         </section>
       )}
 
-      {showGroupsList && selectedGroup && (
+      {shouldRenderGroupPanel && (
         <section
+          ref={groupPanelRef}
           id="groups-panel-students-section"
-          className="w-full bg-white rounded-xl shadow-sm p-6 lg:w-1/3"
+          style={groupPanelStyle}
+          className={`w-full bg-white rounded-xl shadow-sm p-6 ${groupPanelAlignmentClassName} lg:w-1/3`}
         >
           <div
             id="groups-panel-students-header"
             className="flex items-center justify-between mb-4 gap-3"
           >
             <div>
-              <h3 id="groups-panel-students-title" className="text-xl font-bold text-slate-800">
+              <h3
+                ref={groupTitleRef}
+                id="groups-panel-students-title"
+                className="text-xl font-bold text-slate-800"
+              >
                 Modifier le Groupe
               </h3>
               <div className="flex items-center gap-2 mt-1">
