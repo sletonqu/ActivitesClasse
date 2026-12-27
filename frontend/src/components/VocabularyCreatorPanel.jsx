@@ -28,6 +28,8 @@ const STATUS_LABELS = {
   active: "Active",
 };
 
+export const SEQUENCES_PER_PAGE = 6;
+
 const VocabularyCreatorPanel = ({
   selectedClassId = "",
   classes = [],
@@ -36,12 +38,14 @@ const VocabularyCreatorPanel = ({
   hideTitle = false,
   isAdmin = false,
   initialSequences = null,
+  initialPage = 1,
 }) => {
   const [providers, setProviders] = useState(DEFAULT_PROVIDERS);
   const [selectedProvider, setSelectedProvider] = useState("gemini");
 
   const [sequences, setSequences] = useState(initialSequences || []);
   const [loadingSequences, setLoadingSequences] = useState(false);
+  const [currentPage, setCurrentPage] = useState(Math.max(1, Number(initialPage) || 1));
 
   const [editingSequenceId, setEditingSequenceId] = useState(null);
   const [title, setTitle] = useState("");
@@ -85,30 +89,48 @@ const VocabularyCreatorPanel = ({
     }
   }, []);
 
-  const loadSequences = useCallback(async () => {
+  const loadSequences = useCallback(async ({ syncPosition = false } = {}) => {
     setLoadingSequences(true);
     try {
       const resp = await fetch(`${API_URL}/vocabulary/sequences`);
       const data = await resp.json();
       if (resp.ok && Array.isArray(data)) {
         setSequences(data);
-        if (!editingSequenceId) {
+        if (syncPosition) {
           setPosition(data.length + 1);
         }
+        return data;
       }
+      return null;
     } catch {
       // Silencieux
+      return null;
     } finally {
       setLoadingSequences(false);
     }
-  }, [editingSequenceId]);
+  }, []);
 
   useEffect(() => {
     void loadProviders();
     if (!initialSequences) {
-      void loadSequences();
+      void loadSequences({ syncPosition: true });
     }
   }, [loadProviders, loadSequences, initialSequences]);
+
+  const totalPages = Math.max(1, Math.ceil(sequences.length / SEQUENCES_PER_PAGE));
+  const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
+  const pageStartIndex = (safeCurrentPage - 1) * SEQUENCES_PER_PAGE;
+  const pageEndIndex = Math.min(pageStartIndex + SEQUENCES_PER_PAGE, sequences.length);
+  const paginatedSequences = sequences.slice(pageStartIndex, pageStartIndex + SEQUENCES_PER_PAGE);
+  const editingSequence = editingSequenceId
+    ? sequences.find((s) => s.id === editingSequenceId) || null
+    : null;
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
 
   const handleGenerateWithAi = async () => {
     const parsedWords = String(wordsInputText || "")
@@ -179,14 +201,14 @@ const VocabularyCreatorPanel = ({
     ]);
   };
 
-  const handleResetEditor = () => {
+  const handleResetEditor = (nextPosition = null) => {
     setEditingSequenceId(null);
     setTitle("");
     setTheme("");
-    setLevel("CE1");
     setStatus("active");
-    setPosition(sequences.length + 1);
+    setPosition(nextPosition !== null ? nextPosition : sequences.length + 1);
     setWordsList([]);
+    setWordsInputText("");
     setError("");
   };
 
@@ -208,11 +230,13 @@ const VocabularyCreatorPanel = ({
     setError("");
     setMessage("");
 
+    const wasEditing = Boolean(editingSequenceId);
+
     try {
-      const url = editingSequenceId
+      const url = wasEditing
         ? `${API_URL}/vocabulary/sequences/${editingSequenceId}`
         : `${API_URL}/vocabulary/sequences`;
-      const method = editingSequenceId ? "PUT" : "POST";
+      const method = wasEditing ? "PUT" : "POST";
 
       const resp = await fetch(url, {
         method,
@@ -235,14 +259,27 @@ const VocabularyCreatorPanel = ({
         throw new Error(data.error || "Erreur lors de la sauvegarde de la séquence.");
       }
 
+      const loadedSequences = await loadSequences();
+      const updatedList = Array.isArray(loadedSequences) ? loadedSequences : sequences;
+
+      // Réinitialise le formulaire après sauvegarde pour éviter d'écraser
+      // accidentellement la séquence qui vient d'être enregistrée lors d'un nouvel ajout.
+      handleResetEditor(updatedList.length + 1);
+
+      if (!wasEditing) {
+        const createdIndex = updatedList.findIndex((s) => s.id === data.id);
+        const targetPage =
+          createdIndex >= 0
+            ? Math.floor(createdIndex / SEQUENCES_PER_PAGE) + 1
+            : Math.max(1, Math.ceil(updatedList.length / SEQUENCES_PER_PAGE));
+        setCurrentPage(targetPage);
+      }
+
       setMessage(
-        editingSequenceId
+        wasEditing
           ? `Séquence « ${data.title} » mise à jour avec succès (${data.wordCount} mots).`
-          : `Séquence « ${data.title} » enregistrée en base (${data.wordCount} mots).`
+          : `Séquence « ${data.title} » enregistrée en base (${data.wordCount} mots). Le formulaire est prêt pour une nouvelle séquence.`
       );
-      setEditingSequenceId(data.id);
-      setWordsList(Array.isArray(data.words) ? data.words : validWords);
-      await loadSequences();
     } catch (err) {
       setError(err.message || "Erreur lors de la sauvegarde.");
     } finally {
@@ -358,6 +395,11 @@ const VocabularyCreatorPanel = ({
     }));
     setSequences(updatedSequences);
 
+    const targetPage = Math.floor(targetIndex / SEQUENCES_PER_PAGE) + 1;
+    if (targetPage !== safeCurrentPage) {
+      setCurrentPage(targetPage);
+    }
+
     if (editingSequenceId) {
       const currentEditing = updatedSequences.find((s) => s.id === editingSequenceId);
       if (currentEditing) {
@@ -401,11 +443,14 @@ const VocabularyCreatorPanel = ({
         const data = await resp.json();
         throw new Error(data.error || "Erreur lors de la suppression.");
       }
-      if (editingSequenceId === seq.id) {
-        handleResetEditor();
+      const wasEditingDeleted = editingSequenceId === seq.id;
+      const loaded = await loadSequences({
+        syncPosition: !editingSequenceId || wasEditingDeleted,
+      });
+      if (wasEditingDeleted) {
+        handleResetEditor(Array.isArray(loaded) ? loaded.length + 1 : null);
       }
       setMessage(`Séquence « ${seq.title} » supprimée.`);
-      await loadSequences();
     } catch (err) {
       setError(err.message || "Erreur lors de la suppression.");
     }
@@ -511,7 +556,7 @@ const VocabularyCreatorPanel = ({
         throw new Error(data.error || "Erreur lors de l'import des séquences.");
       }
 
-      await loadSequences();
+      await loadSequences({ syncPosition: !editingSequenceId });
       setMessage(
         `Import réussi : ${data.importedSequences} séquence(s) (${data.createdSequences} créée(s), ${data.updatedSequences} mise(s) à jour), ${data.importedWords} mot(s) et ${data.importedImages} illustration(s) importés.`
       );
@@ -542,7 +587,7 @@ const VocabularyCreatorPanel = ({
               <button
                 id="vocabulary-creator-new-sequence-button"
                 type="button"
-                onClick={handleResetEditor}
+                onClick={() => handleResetEditor()}
                 title="Réinitialise le formulaire d'édition pour préparer la création d'une nouvelle séquence vierge sans écraser la séquence actuellement sélectionnée."
                 className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-sky-700"
               >
@@ -581,6 +626,26 @@ const VocabularyCreatorPanel = ({
             className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-rose-700"
           >
             {error}
+          </div>
+        )}
+
+        {editingSequenceId && (
+          <div
+            id="vocabulary-editing-mode-banner"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-amber-900"
+          >
+            <span>
+              ✏️ Mode modification actif : vous modifiez la séquence «{" "}
+              {editingSequence?.title || title || `#${editingSequenceId}`} ». Pour ajouter une nouvelle séquence sans modifier celle-ci, quittez ce mode.
+            </span>
+            <button
+              id="vocabulary-editing-mode-cancel-button"
+              type="button"
+              onClick={() => handleResetEditor()}
+              className="rounded-lg bg-amber-600 px-3 py-1 text-xs font-bold text-white hover:bg-amber-700"
+            >
+              Créer une nouvelle séquence
+            </button>
           </div>
         )}
 
@@ -857,121 +922,163 @@ const VocabularyCreatorPanel = ({
               Aucune séquence enregistrée pour le moment. Utilisez le générateur ci-dessus pour créer votre première séquence.
             </p>
           ) : (
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              {sequences.map((seq, index) => (
-                <div
-                  key={seq.id}
-                  id={`vocabulary-sequence-card-${seq.id}`}
-                  className={`flex flex-col justify-between gap-2 rounded-xl border p-3 ${editingSequenceId === seq.id
-                    ? "border-indigo-400 bg-indigo-50/40"
-                    : "border-slate-200 bg-slate-50/70"
-                    }`}
-                >
-                  <div>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
-                        <div className="inline-flex items-center overflow-hidden rounded-md border border-slate-200 bg-white shadow-xs">
-                          <button
-                            id={`vocabulary-sequence-move-up-button-${seq.id}`}
-                            type="button"
-                            disabled={index === 0 || reordering}
-                            onClick={() => handleMoveSequence(index, -1)}
-                            title="Monter la séquence d'un rang"
-                            className="px-1.5 py-0.5 text-xs font-bold text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-600"
-                          >
-                            ▲
-                          </button>
-                          <div className="h-3 w-px bg-slate-200" />
-                          <button
-                            id={`vocabulary-sequence-move-down-button-${seq.id}`}
-                            type="button"
-                            disabled={index === sequences.length - 1 || reordering}
-                            onClick={() => handleMoveSequence(index, 1)}
-                            title="Descendre la séquence d'un rang"
-                            className="px-1.5 py-0.5 text-xs font-bold text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-600"
-                          >
-                            ▼
-                          </button>
+            <div className="space-y-3">
+              <div id="vocabulary-sequences-grid" className="grid gap-2.5 sm:grid-cols-2">
+                {paginatedSequences.map((seq, localIndex) => {
+                  const globalIndex = pageStartIndex + localIndex;
+                  return (
+                    <div
+                      key={seq.id}
+                      id={`vocabulary-sequence-card-${seq.id}`}
+                      className={`flex flex-col justify-between gap-2 rounded-xl border p-3 ${editingSequenceId === seq.id
+                        ? "border-indigo-400 bg-indigo-50/40"
+                        : "border-slate-200 bg-slate-50/70"
+                        }`}
+                    >
+                      <div>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <div className="inline-flex items-center overflow-hidden rounded-md border border-slate-200 bg-white shadow-xs">
+                              <button
+                                id={`vocabulary-sequence-move-up-button-${seq.id}`}
+                                type="button"
+                                disabled={globalIndex === 0 || reordering}
+                                onClick={() => handleMoveSequence(globalIndex, -1)}
+                                title="Monter la séquence d'un rang"
+                                className="px-1.5 py-0.5 text-xs font-bold text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-600"
+                              >
+                                ▲
+                              </button>
+                              <div className="h-3 w-px bg-slate-200" />
+                              <button
+                                id={`vocabulary-sequence-move-down-button-${seq.id}`}
+                                type="button"
+                                disabled={globalIndex === sequences.length - 1 || reordering}
+                                onClick={() => handleMoveSequence(globalIndex, 1)}
+                                title="Descendre la séquence d'un rang"
+                                className="px-1.5 py-0.5 text-xs font-bold text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-600"
+                              >
+                                ▼
+                              </button>
+                            </div>
+                            <span className="text-sm font-extrabold text-slate-900">
+                              #{seq.position} • {seq.title}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <span className="rounded-md bg-indigo-100 px-2 py-0.5 text-xs font-extrabold text-indigo-800">
+                              {seq.level}
+                            </span>
+                            <select
+                              id={`vocabulary-sequence-status-${seq.id}`}
+                              value={seq.status || "active"}
+                              onChange={(e) => handleQuickStatusChange(seq, e.target.value)}
+                              className="rounded-md border border-slate-300 bg-white px-2 py-0.5 text-xs font-bold text-slate-700"
+                            >
+                              <option value="draft">Brouillon</option>
+                              <option value="ready">Prête</option>
+                              <option value="active">Active</option>
+                            </select>
+                          </div>
                         </div>
-                        <span className="text-sm font-extrabold text-slate-900">
-                          #{seq.position} • {seq.title}
-                        </span>
+
+                        <div className="mt-1 text-xs text-slate-600">
+                          <span className="font-semibold">{seq.words?.length || seq.wordCount || 0} mots : </span>
+                          {(seq.words || []).map((w) => w.word).join(", ") || "—"}
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="rounded-md bg-indigo-100 px-2 py-0.5 text-xs font-extrabold text-indigo-800">
-                          {seq.level}
-                        </span>
-                        <select
-                          id={`vocabulary-sequence-status-${seq.id}`}
-                          value={seq.status || "active"}
-                          onChange={(e) => handleQuickStatusChange(seq, e.target.value)}
-                          className="rounded-md border border-slate-300 bg-white px-2 py-0.5 text-xs font-bold text-slate-700"
+
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                        <button
+                          id={`vocabulary-sequence-eval-button-${seq.id}`}
+                          type="button"
+                          onClick={() => setEvaluationSequence(seq)}
+                          title="Ouvre la vue Évaluation sur cahier : affiche tous les mots de cette séquence en en-tête et tire au sort 6 phrases à trous à recopier dans le cahier."
+                          className="rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-indigo-700"
                         >
-                          <option value="draft">Brouillon</option>
-                          <option value="ready">Prête</option>
-                          <option value="active">Active</option>
-                        </select>
+                          📝 Évaluation
+                        </button>
+                        {isAdmin && (
+                          <button
+                            id={`vocabulary-sequence-activity-button-${seq.id}`}
+                            type="button"
+                            onClick={() => handleCreateClassActivity(seq)}
+                            title={`Crée dans la bibliothèque d'activités une activité ciblée uniquement sur les mots de la séquence « ${seq.title} ».`}
+                            className="rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+                          >
+                            🎯 Créer activité
+                          </button>
+                        )}
+                        <button
+                          id={`vocabulary-sequence-edit-button-${seq.id}`}
+                          type="button"
+                          onClick={() => handleSelectSequenceToEdit(seq)}
+                          title="Modifier la séquence dans le formulaire ci-dessus pour modifier ses mots, définitions, phrases ou illustrations."
+                          className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-amber-700"
+                        >
+                          <EditIcon />
+                        </button>
+                        <button
+                          id={`vocabulary-sequence-export-button-${seq.id}`}
+                          type="button"
+                          disabled={exportingSequences}
+                          onClick={() => handleExportSequence(seq)}
+                          title={`Exporte la séquence « ${seq.title} » (mots, phrases et illustrations inclus) dans un fichier JSON réimportable.`}
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+                        >
+                          <ExportIcon />
+                        </button>
+                        <button
+                          id={`vocabulary-sequence-delete-button-${seq.id}`}
+                          type="button"
+                          onClick={() => handleDeleteSequence(seq)}
+                          title="Supprime cette séquence, ses mots, ses illustrations locales et les progressions élèves associées."
+                          className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-rose-700"
+                        >
+                          <DeleteIcon />
+                        </button>
                       </div>
                     </div>
+                  );
+                })}
+              </div>
 
-                    <div className="mt-1 text-xs text-slate-600">
-                      <span className="font-semibold">{seq.words?.length || seq.wordCount || 0} mots : </span>
-                      {(seq.words || []).map((w) => w.word).join(", ") || "—"}
-                    </div>
-                  </div>
+              {totalPages > 1 && (
+                <div
+                  id="vocabulary-sequences-pagination"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"
+                >
+                  <button
+                    id="vocabulary-sequences-prev-page-button"
+                    type="button"
+                    disabled={safeCurrentPage <= 1}
+                    onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
+                    title="Afficher les 6 séquences précédentes"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    ◀ {SEQUENCES_PER_PAGE} précédentes
+                  </button>
 
-                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                    <button
-                      id={`vocabulary-sequence-eval-button-${seq.id}`}
-                      type="button"
-                      onClick={() => setEvaluationSequence(seq)}
-                      title="Ouvre la vue Évaluation sur cahier : affiche tous les mots de cette séquence en en-tête et tire au sort 6 phrases à trous à recopier dans le cahier."
-                      className="rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-indigo-700"
-                    >
-                      📝 Évaluation
-                    </button>
-                    {isAdmin && (
-                      <button
-                        id={`vocabulary-sequence-activity-button-${seq.id}`}
-                        type="button"
-                        onClick={() => handleCreateClassActivity(seq)}
-                        title={`Crée dans la bibliothèque d'activités une activité ciblée uniquement sur les mots de la séquence « ${seq.title} ».`}
-                        className="rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
-                      >
-                        🎯 Créer activité
-                      </button>
-                    )}
-                    <button
-                      id={`vocabulary-sequence-edit-button-${seq.id}`}
-                      type="button"
-                      onClick={() => handleSelectSequenceToEdit(seq)}
-                      title="Modifier la séquence dans le formulaire ci-dessus pour modifier ses mots, définitions, phrases ou illustrations."
-                      className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-amber-700"
-                    >
-                      <EditIcon />
-                    </button>
-                    <button
-                      id={`vocabulary-sequence-export-button-${seq.id}`}
-                      type="button"
-                      disabled={exportingSequences}
-                      onClick={() => handleExportSequence(seq)}
-                      title={`Exporte la séquence « ${seq.title} » (mots, phrases et illustrations inclus) dans un fichier JSON réimportable.`}
-                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
-                    >
-                      <ExportIcon />
-                    </button>
-                    <button
-                      id={`vocabulary-sequence-delete-button-${seq.id}`}
-                      type="button"
-                      onClick={() => handleDeleteSequence(seq)}
-                      title="Supprime cette séquence, ses mots, ses illustrations locales et les progressions élèves associées."
-                      className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-rose-700"
-                    >
-                      <DeleteIcon />
-                    </button>
-                  </div>
+                  <span
+                    id="vocabulary-sequences-page-info"
+                    className="text-xs font-bold text-slate-600"
+                  >
+                    Séquences {pageStartIndex + 1} à {pageEndIndex} sur {sequences.length} • Page{" "}
+                    {safeCurrentPage} / {totalPages}
+                  </span>
+
+                  <button
+                    id="vocabulary-sequences-next-page-button"
+                    type="button"
+                    disabled={safeCurrentPage >= totalPages}
+                    onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
+                    title="Afficher les 6 séquences suivantes"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {SEQUENCES_PER_PAGE} suivantes ▶
+                  </button>
                 </div>
-              ))}
+              )}
             </div>
           )}
         </div>
